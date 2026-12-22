@@ -30,8 +30,11 @@ x11 = ["dep:x11rb", "dep:libc"]
 # Windowed viewer (`taily watch` without `--headless`); pure-Rust winit + softbuffer.
 # Turn off for headless/musl builds: `--no-default-features --features x11`.
 gui = ["dep:winit", "dep:softbuffer"]
-# VA-API encoder (stub in P2a, compiles without linking libva yet).
-vaapi = []
+# VA-API decode via ffmpeg-next (system libavcodec) + libva device probing.
+# Direct libva bindings would need hand-written H.264/HEVC SPS/PPS/slice
+# parsers (headers + VBIT) for both codecs; ffmpeg-next is the plan's
+# fallback-only dep and keeps this feature self-contained.
+vaapi = ["dep:ffmpeg-next"]
 
 [dependencies]
 taily-core = { path = "../core" }
@@ -41,6 +44,7 @@ thiserror.workspace = true
 str0m.workspace = true
 toml = "0.8"
 openh264 = "0.9"
+ffmpeg-next = { version = "9.1", default-features = false, features = ["codec", "format"], optional = true }
 winit = { version = "0.30", optional = true }
 softbuffer = { version = "0.4", optional = true }
 x11rb = { version = "0.13", features = ["xtest", "image", "shm"], optional = true }

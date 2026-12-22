@@ -258,3 +258,86 @@ cargo test --workspace
 All sizes above were measured with `stat -c%s`; strip measurements with
 `strip --strip-all` on copies. Upstream build size from the podman build in
 Attempt A. No metric was fabricated; N/A items are stated as not measured.
+
+## 5. Post-F2 — decoder factory + latency tuning
+
+Raw JSON (same harness, `--release`, same Ryzen 5 5500):
+
+- `bench/results/taily-loopback-postf2.json` — synthetic 1080p30, clean, 90 frames
+- `bench/results/taily-loopback-impair-postf2.json` — synthetic 1080p30,
+  `tc netem` 3% loss + 40 ms one-way delay, 120 frames
+
+### What changed
+
+- **Decoder path**: `watch` and `taily-bench` now build decoders through
+  `DecoderFactory::best(codec)`; H.264 tries VA-API then falls back to
+  `OpenH264Decoder`. HEVC requires VA-API (openh264 cannot decode H.265).
+- **VA-API implementation**: chosen fallback `ffmpeg-next` 9.1 (system
+  libavcodec) behind the `vaapi` feature, using true VA-API hwaccel
+  (`AV_HWDEVICE_TYPE_VAAPI` → surface → `av_hwframe_transfer_data` NV12 →
+  `nv12_to_bgra`). Direct libva bindings were rejected because `libva-sys`
+  is not vendored and hand-writing H.264 + HEVC SPS/PPS/slice parsers plus
+  VA buffer plumbing exceeds the >300-line threshold; `vainfo` is also not
+  installed on this host.
+- **GPU reality check**: `vainfo` is absent and this box has an NVIDIA
+  GTX 1660 SUPER with the proprietary driver and **no**
+  `/usr/lib/dri/nvidia_drv_video.so`; `libva` 1.24 fails with
+  `Trying to open /usr/lib/dri/nvidia_drv_video.so` → `va_openDriver() returns -1`.
+  `av_hwdevice_ctx_create(VAAPI)` fails the same way, so `DecoderFactory::best`
+  correctly falls back to software openh264 on this machine. VA-API decode
+  numbers therefore remain software numbers; the real VA-API smoke tests are
+  `#[ignore]`d (`cargo test -p taily-linux --features vaapi -- --ignored`)
+  and fail here with `av_hwdevice_ctx_create failed` as expected.
+- **Latency tuning**: `openh264` 0.9.10 (`openh264-sys2` 2.7.0 bindings)
+  exposes no intra-refresh fields (`bEnableIntraRefresh` /
+  `uiIntraRefreshInterval` are absent from `SEncParamExt`), so intra refresh
+  could not be enabled. Periodic IDR was lengthened from 2 s to 6 s
+  (`fps * 6`), keeping keyframe-on-new-session and relying on PLI-driven
+  `force_key` for recovery. This removes the periodic ~75 ms IDR from the
+  90/120-frame runs (keyframes 2 → 1) and lowers encode p95/p99 tails.
+
+### Clean loopback: before vs after
+
+| Stage (ms) | before p50 | after p50 | before p95 | after p95 | before p99 | after p99 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| capture → encode | 2.256 | 2.322 | 2.633 | 3.209 | 3.332 | 3.715 |
+| encode | 21.156 | 21.357 | 39.921 | 23.868 | 82.626 | 74.679 |
+| send → decode arrival | 0.149 | 0.193 | 2.809 | 2.070 | 13.525 | 2.881 |
+| decode | 10.718 | 10.893 | 12.138 | 12.668 | 30.124 | 29.330 |
+| **end-to-end** | **35.370** | **35.754** | **53.168** | **41.892** | **116.379** | **107.214** |
+
+| Metric | before | after |
+| --- | ---: | ---: |
+| Frames sent / decoded | 90 / 90 | 90 / 90 |
+| Keyframes | 2 | 1 |
+| Bytes sent | 507,775 | 480,035 |
+| Achieved fps | 30.602 | 30.509 |
+| CPU % | 110.718 | 107.937 |
+| RSS peak KiB | 101,380 | 100,952 |
+
+### Impaired loopback (3% loss + 80 ms RTT): before vs after
+
+| Stage (ms) | before p50 | after p50 | before p95 | after p95 | before p99 | after p99 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| capture → encode | 2.290 | 2.305 | 3.092 | 2.850 | 3.722 | 3.509 |
+| encode | 21.641 | 21.232 | 32.077 | 25.820 | 66.528 | 42.572 |
+| send → decode arrival | 42.125 | 41.991 | 204.910 | 202.430 | 308.127 | 274.797 |
+| decode | 11.113 | 10.998 | 14.328 | 12.168 | 21.068 | 13.182 |
+| **end-to-end** | **111.106** | **103.500** | **281.807** | **260.192** | **354.676** | **327.679** |
+
+| Metric | before | after |
+| --- | ---: | ---: |
+| Frames sent / decoded | 120 / 120 | 120 / 120 |
+| Keyframes | 2 | 1 |
+| Bytes sent | 660,922 | 622,483 |
+| Achieved fps | 30.408 | 30.413 |
+| CPU % | 111.764 | 106.759 |
+| RSS peak KiB | 101,412 | 101,160 |
+
+**Honest read**: end-to-end p50 is unchanged (~35.8 ms clean) because software
+openh264 encode (~21 ms) + decode (~11 ms) still dominate; the tuning cuts the
+encode/end-to-end **tail** (p95 53.2 → 41.9 ms clean, p99 116.4 → 107.2 ms;
+impaired p50 111.1 → 103.5 ms, p99 354.7 → 327.7 ms) by removing the periodic
+IDR. Hitting an e2e p50 < 15 ms target requires the VA-API hardware decode
+(and hardware encode) on a machine with a working VA-API driver; not possible
+to measure on this NVIDIA/no-`nvidia-vaapi-driver` host.

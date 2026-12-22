@@ -15,7 +15,7 @@ use taily_core::handshake::{Codec, CodecPref, SessionCaps};
 use taily_core::session::{Controller, TailySession, MOUSE_CHANNEL};
 use taily_core::signaling::HttpSignaling;
 
-use crate::controller::decode::{Decoder, OpenH264Decoder, OpenH265Decoder};
+use crate::controller::decode::{Decoder, DecoderFactory};
 use crate::frame::Frame;
 
 pub struct WatchArgs {
@@ -242,12 +242,10 @@ fn run_watch(watch: WatchArgs) -> Result<(), String> {
     let (decoded_tx, decoded_rx) = mpsc::sync_channel::<Frame>(4);
 
     // Decode inside the media callback; the session loop drains frames.
-    let mut decoder: Box<dyn Decoder> = match watch.codec {
-        Codec::H264 => Box::new(
-            OpenH264Decoder::new().map_err(|e| format!("h264 decoder: {e}"))?,
-        ),
-        Codec::H265 => Box::new(OpenH265Decoder::new()),
-    };
+    // DecoderFactory picks VA-API when available (H264/H265), else falls back
+    // to openh264 for H264 and errors clearly for H265.
+    let mut decoder: Box<dyn Decoder> = DecoderFactory::best(watch.codec)
+        .map_err(|e| format!("{} decoder: {e}", codec_label(watch.codec)))?;
     let dec_tx = decoded_tx.clone();
     ctrl.on_media_data(move |sample| {
         let frames = decoder.decode(&sample.data, sample.keyframe);

@@ -45,7 +45,9 @@ Full option list: `cargo run -p taily-bench --release -- --help`.
   - `send_to_decode_arrival`: host `write_video` call -> controller
     `on_media_data` callback (includes RTP packetize, crypto, UDP, str0m
     depayload/pacing)
-  - `decode`: `OpenH264Decoder::decode` + I420->BGRA conversion
+  - `decode`: `DecoderFactory::best(H264)` (`VaapiDecoder` if built with
+  `--features vaapi` and a VA-API driver works, otherwise `OpenH264Decoder`)
+  + I420/NV12->BGRA conversion
   - `end_to_end`: decoded-frame-ready wallclock minus embedded capture-start
     timestamp
 - **fps stability**: host send-time frame intervals (p50/p95/p99) and

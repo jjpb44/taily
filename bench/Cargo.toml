@@ -13,3 +13,7 @@ taily-linux = { path = "../linux", default-features = false, features = ["x11"] 
 serde_json.workspace = true
 str0m.workspace = true
 libc = "0.2"
+
+[features]
+# Forward VA-API decode support to taily-linux.
+vaapi = ["taily-linux/vaapi"]

@@ -31,7 +31,7 @@ use str0m::media::MediaTime;
 use taily_core::handshake::{Codec, CodecPref, SessionCaps};
 use taily_core::session::{Host, MediaSample, TailySession, INPUT_CHANNEL};
 use taily_core::signaling::InProcessSignaling;
-use taily_linux::controller::decode::{Decoder, OpenH264Decoder};
+use taily_linux::controller::decode::DecoderFactory;
 use taily_linux::frame::Frame;
 use taily_linux::host::capture::{FrameSource, X11Capture};
 use taily_linux::host::encode::{Encoder, OpenH264Encoder};
@@ -819,7 +819,7 @@ fn run(args: Args) -> Result<Value, String> {
         let _ = dec_tx.send((arrival_us, sample));
     });
 
-    let mut decoder = OpenH264Decoder::new().map_err(|e| format!("h264 decoder: {e}"))?;
+    let mut decoder = DecoderFactory::best(Codec::H264).map_err(|e| format!("h264 decoder: {e}"))?;
     let decoded_count = Arc::new(AtomicU64::new(0));
     let decoder_quit = Arc::new(AtomicBool::new(false));
     let dc_h = decoded_count.clone();

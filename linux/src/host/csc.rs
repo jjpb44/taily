@@ -129,6 +129,45 @@ pub fn i420_to_bgra(
     }
 }
 
+/// Convert strided NV12 planes (interleaved U/V) into a tightly packed BGRA
+/// [`Frame`]. `uv_stride` is the byte stride of the interleaved UV plane.
+/// Chroma is sampled nearest-neighbour, symmetric with [`i420_to_bgra`].
+pub fn nv12_to_bgra(
+    y_plane: &[u8],
+    uv_plane: &[u8],
+    width: usize,
+    height: usize,
+    y_stride: usize,
+    uv_stride: usize,
+) -> Frame {
+    let mut bgra = vec![0u8; width * height * 4];
+    for row in 0..height {
+        let y_row = row * y_stride;
+        let uv_row = (row / 2) * uv_stride;
+        let dst_row = row * width * 4;
+        for col in 0..width {
+            let uv_idx = uv_row + (col / 2) * 2;
+            let (b, g, r) = yuv_pixel_to_bgra(
+                y_plane[y_row + col],
+                uv_plane[uv_idx],
+                uv_plane[uv_idx + 1],
+            );
+            let p = dst_row + col * 4;
+            bgra[p] = b;
+            bgra[p + 1] = g;
+            bgra[p + 2] = r;
+            bgra[p + 3] = 0xff;
+        }
+    }
+    Frame {
+        bgra,
+        width: width as u32,
+        height: height as u32,
+        stride: width as u32 * 4,
+        keyframe_hint: false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -216,5 +255,43 @@ mod tests {
         assert_eq!((frame.width, frame.height, frame.stride), (2, 2, 8));
         assert_eq!(frame.pixel(0, 0), [0, 1, 255, 255]);
         assert_eq!(frame.pixel(1, 1), [0, 1, 255, 255]);
+    }
+
+    #[test]
+    fn nv12_interleaved_chroma_matches_i420() {
+        // 2x2 red block: Y=82, U=90, V=240. NV12 stores UV as [U, V] pairs.
+        let y = [82u8; 4];
+        let uv = [90u8, 240];
+        let frame = nv12_to_bgra(&y, &uv, 2, 2, 2, 2);
+        assert_eq!((frame.width, frame.height, frame.stride), (2, 2, 8));
+        assert_eq!(frame.pixel(0, 0), [0, 1, 255, 255]);
+        assert_eq!(frame.pixel(1, 1), [0, 1, 255, 255]);
+    }
+
+    #[test]
+    fn nv12_respects_strides() {
+        // 2x2 red block in padded planes: y_stride 4, uv_stride 4 (2 pad bytes).
+        let y = [82u8, 82, 0, 0, 82, 82, 0, 0];
+        let uv = [90u8, 240, 9, 9];
+        let frame = nv12_to_bgra(&y, &uv, 2, 2, 4, 4);
+        assert_eq!(frame.pixel(0, 0), [0, 1, 255, 255]);
+        assert_eq!(frame.pixel(1, 1), [0, 1, 255, 255]);
+    }
+
+    #[test]
+    fn nv12_matches_i420_for_same_planes() {
+        let y = [16u8, 235, 120, 200, 50, 90, 180, 30, 60, 150, 210, 100, 20, 240, 70, 140];
+        let u = [128u8, 80, 200, 30];
+        let v = [128u8, 240, 20, 180];
+        let w = 4usize;
+        let h = 4usize;
+        let i420 = i420_to_bgra(&y, &u, &v, w, h, w, w / 2);
+        let mut uv = Vec::with_capacity(u.len() * 2);
+        for (&uu, &vv) in u.iter().zip(v.iter()) {
+            uv.push(uu);
+            uv.push(vv);
+        }
+        let nv12 = nv12_to_bgra(&y, &uv, w, h, w, w);
+        assert_eq!(i420, nv12);
     }
 }

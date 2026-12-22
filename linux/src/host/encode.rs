@@ -62,7 +62,15 @@ impl OpenH264Encoder {
             .usage_type(UsageType::ScreenContentRealTime)
             .complexity(Complexity::Low)
             .skip_frames(false)
-            .intra_frame_period(IntraFramePeriod::from_num_frames(fps * 2));
+            // Latency tuning: longer periodic IDR (6 s) instead of 2 s so
+            // steady-state encode does not pay a ~75 ms intra frame every 2 s;
+            // recovery relies on PLI-driven `force_key` (session start and
+            // controller keyframe requests) plus this periodic fallback.
+            // Note: `openh264` 0.9.10 (`openh264-sys2` 2.7.0 bindings) exposes
+            // no `bEnableIntraRefresh`/`uiIntraRefreshInterval`, so intra
+            // refresh cannot be enabled through the crate; periodic IDR + PLI
+            // is the honest supported path.
+            .intra_frame_period(IntraFramePeriod::from_num_frames(fps * 6));
         let enc = H264Encoder::with_api_config(OpenH264API::from_source(), config)
             .map_err(|e| EncoderError::Unavailable(e.to_string()))?;
         Ok(Self {
