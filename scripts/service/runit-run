@@ -1,0 +1,5 @@
+#!/bin/sh
+# runit: place as /etc/runit/sv/taily-hostd/run (system) or
+# ~/.local/share/runit/sv/taily-hostd/run + symlink into the active sv dir.
+# Plain foreground process: no systemd needed. `exec` so signals reach hostd.
+exec /usr/bin/taily-hostd

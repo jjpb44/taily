@@ -1,0 +1,5 @@
+#!/bin/sh
+# s6: place as /etc/s6/admins/taily-hostd/run or in a user s6-rc bundle:
+#   s6-setuidgid "$USER" exec /usr/bin/taily-hostd
+# `exec` replaces the shell so s6 supervises the daemon directly.
+exec /usr/bin/taily-hostd

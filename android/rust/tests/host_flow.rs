@@ -1,0 +1,303 @@
+//! Host-side tests for the Android Rust crate (no Android runtime / JNI VM).
+//!
+//! Drive the real `Engine`/`HostRuntime` with a fake frame source and an
+//! in-process or loopback HTTP controller, recording input through the
+//! `InputCallback` trait (the same seam JNI uses to call Kotlin).
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use taily_core::handshake::{Codec, CodecPref, SessionCaps};
+use taily_core::input::{DpadDir, InputEvent};
+use taily_core::session::{Controller, SessionError, TailySession, INPUT_CHANNEL, MOUSE_CHANNEL};
+use taily_core::signaling::{HttpSignaling, InProcessSignaling};
+
+use taily_android::config::HostConfig;
+use taily_android::engine::{Engine, InputCallback};
+use taily_android::runtime::HostRuntime;
+
+struct RecordingCallback {
+    events: Arc<Mutex<Vec<InputEvent>>>,
+}
+
+impl InputCallback for RecordingCallback {
+    fn on_input(&self, event: &InputEvent) {
+        self.events.lock().unwrap().push(event.clone());
+    }
+}
+
+struct FakeFrameSource {
+    seq: u32,
+}
+
+impl FakeFrameSource {
+    fn new() -> Self {
+        Self { seq: 0 }
+    }
+
+    /// Annex-B access unit (IDR with marker bytes) — stands in for MediaCodec output.
+    fn next_frame(&mut self) -> (Vec<u8>, bool) {
+        let key = self.seq % 2 == 0;
+        self.seq += 1;
+        let mut nal = vec![0u8, 0, 0, 1, if key { 0x65 } else { 0x41 }, 0x88];
+        nal.extend_from_slice(&self.seq.to_le_bytes());
+        nal.extend_from_slice(&[0xAA; 16]);
+        (nal, key)
+    }
+}
+
+fn caps_host() -> SessionCaps {
+    SessionCaps {
+        codec: CodecPref {
+            codec: Codec::H264,
+            profile_id: None,
+            packetization_mode: Some(1),
+        },
+        audio: false,
+        max_fps: 60,
+        max_bitrate_mbps: 10,
+        display_id: 0,
+        local_hosts: true,
+        local_controls: false,
+    }
+}
+
+fn caps_controller() -> SessionCaps {
+    SessionCaps {
+        codec: CodecPref {
+            codec: Codec::H264,
+            profile_id: None,
+            packetization_mode: Some(1),
+        },
+        audio: false,
+        max_fps: 60,
+        max_bitrate_mbps: 10,
+        display_id: 0,
+        local_hosts: false,
+        local_controls: true,
+    }
+}
+
+fn drive_controller(ctrl: &mut Controller) -> Result<(), SessionError> {
+    ctrl.handle_events()?;
+    let now = Instant::now();
+    let wait = ctrl
+        .poll_timeout()
+        .saturating_duration_since(now)
+        .clamp(Duration::from_millis(1), Duration::from_millis(5));
+    ctrl.poll_udp(wait).map(|_| ())
+}
+
+#[test]
+fn engine_streams_fake_frames_and_decodes_input_to_callback() {
+    let recorded = Arc::new(Mutex::new(Vec::<InputEvent>::new()));
+    let sink = Arc::new(RecordingCallback {
+        events: recorded.clone(),
+    });
+    let mut engine = Engine::new(caps_host(), sink);
+
+    let (host_sig, mut ctrl_sig) = InProcessSignaling::pair();
+    let frames_received = Arc::new(Mutex::new(Vec::<Vec<u8>>::new()));
+    let ctrl_frames = frames_received.clone();
+    let ctrl_done = Arc::new(AtomicBool::new(false));
+    let done = ctrl_done.clone();
+
+    // Controller: connect via in-process signaling, collect media samples,
+    // then send MouseMove (mouse channel) + DpadDir + Key (input channel).
+    let ctrl_thread = thread::spawn(move || -> Controller {
+        let mut ctrl =
+            TailySession::connect_as_controller(&caps_controller(), &mut ctrl_sig).expect("connect");
+        let ctrl_frames_cb = ctrl_frames.clone();
+        ctrl.on_media_data(move |sample| {
+            ctrl_frames_cb.lock().unwrap().push(sample.data.to_vec());
+        });
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let mut sent = false;
+        while Instant::now() < deadline && !done.load(Ordering::SeqCst) {
+            drive_controller(&mut ctrl).expect("drive controller");
+            if !sent
+                && ctrl.is_connected()
+                && ctrl.channel_open(INPUT_CHANNEL)
+                && ctrl.channel_open(MOUSE_CHANNEL)
+                && ctrl_frames.lock().unwrap().len() >= 2
+            {
+                ctrl.send_input(InputEvent::MouseMove { x: 111, y: 222 })
+                    .expect("send mouse move");
+                ctrl.send_input(InputEvent::DpadDir(DpadDir::Right))
+                    .expect("send dpad");
+                ctrl.send_input(InputEvent::Key { code: 19, down: true })
+                    .expect("send key");
+                sent = true;
+            }
+            if sent && ctrl_frames.lock().unwrap().len() >= 3 {
+                break;
+            }
+        }
+        assert!(ctrl_frames.lock().unwrap().len() >= 2, "controller got no frames");
+        ctrl
+    });
+
+    // Host: accept the offer through the engine, then pump + push frames.
+    let offer = host_sig.recv().expect("offer");
+    let answer = engine.accept_offer(&offer).expect("accept offer");
+    host_sig.send(&answer).expect("send answer");
+
+    let mut source = FakeFrameSource::new();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut frames_pushed = 0u32;
+    let mut last_push = Instant::now() - Duration::from_secs(1);
+    while Instant::now() < deadline {
+        engine.pump(Duration::from_millis(2));
+        let connected = engine.connected_sessions() > 0;
+        if connected && last_push.elapsed() >= Duration::from_millis(60) {
+            let (nal, key) = source.next_frame();
+            engine.push_encoded(&nal, key).expect("push encoded");
+            frames_pushed += 1;
+            last_push = Instant::now();
+        }
+        let got = recorded.lock().unwrap();
+        let got_input = got
+            .iter()
+            .any(|e| matches!(e, InputEvent::MouseMove { x: 111, y: 222 }))
+            && got.iter().any(|e| matches!(e, InputEvent::DpadDir(DpadDir::Right)))
+            && got
+                .iter()
+                .any(|e| matches!(e, InputEvent::Key { code: 19, down: true }));
+        if got_input && frames_pushed >= 2 {
+            ctrl_done.store(true, Ordering::SeqCst);
+            break;
+        }
+    }
+    ctrl_done.store(true, Ordering::SeqCst);
+    let _ctrl = ctrl_thread.join().expect("controller thread");
+
+    let frames = frames_received.lock().unwrap().clone();
+    assert!(frames.len() >= 2, "controller received {} frames", frames.len());
+    assert!(frames.iter().all(|f| !f.is_empty()), "empty media sample");
+    assert!(
+        frames.iter().any(|f| f.windows(4).any(|w| w == [0xAA, 0xAA, 0xAA, 0xAA])),
+        "pushed fake frame payload did not reach controller"
+    );
+
+    let events = recorded.lock().unwrap().clone();
+    assert!(
+        events.contains(&InputEvent::MouseMove { x: 111, y: 222 }),
+        "missing MouseMove in {events:?}"
+    );
+    assert!(
+        events.contains(&InputEvent::DpadDir(DpadDir::Right)),
+        "missing DpadDir in {events:?}"
+    );
+    assert!(
+        events.contains(&InputEvent::Key { code: 19, down: true }),
+        "missing Key in {events:?}"
+    );
+    assert!(engine.encoded_frames() >= 2);
+}
+
+#[test]
+fn push_frame_bgra_validates_and_counts_raw_frames() {
+    let recorded = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::new(RecordingCallback { events: recorded });
+    let mut engine = Engine::new(caps_host(), sink);
+
+    // 4x2 RGBA_8888 with row padding: stride 24 bytes (16 real + 8 padding).
+    let buf = vec![0u8; 24 * 2];
+    assert_eq!(engine.push_frame_bgra(&buf, 4, 2, 24).unwrap(), 1);
+    assert_eq!(engine.push_frame_bgra(&buf, 4, 2, 24).unwrap(), 2);
+    assert_eq!(engine.raw_frames(), 2);
+    assert_eq!(engine.encoded_frames(), 0, "raw push must not count as encoded");
+
+    assert!(engine.push_frame_bgra(&buf, 0, 2, 24).is_err());
+    assert!(engine.push_frame_bgra(&buf, 4, 2, 8).is_err(), "stride < width*4");
+    assert!(engine.push_frame_bgra(&buf[..10], 4, 2, 24).is_err(), "short buffer");
+    assert_eq!(engine.raw_frames(), 2, "failed pushes must not count");
+}
+
+#[test]
+fn push_encoded_without_sessions_counts_only() {
+    let sink = Arc::new(RecordingCallback {
+        events: Arc::new(Mutex::new(Vec::new())),
+    });
+    let mut engine = Engine::new(caps_host(), sink);
+    assert_eq!(engine.push_encoded(&[0, 0, 0, 1, 0x65], true).unwrap(), 0);
+    assert_eq!(engine.encoded_frames(), 1);
+    assert_eq!(engine.take_keyframe_request(), false);
+}
+
+#[test]
+fn runtime_http_offer_streams_frames_to_loopback_controller() {
+    let recorded = Arc::new(Mutex::new(Vec::<InputEvent>::new()));
+    let sink = Arc::new(RecordingCallback {
+        events: recorded.clone(),
+    });
+    let config = HostConfig {
+        bind: "127.0.0.1".into(),
+        port: 0,
+        token: String::new(),
+        codec: "h264".into(),
+        max_fps: 30,
+        max_bitrate_mbps: 10,
+        audio: false,
+    };
+    let runtime = HostRuntime::start(config, sink).expect("start runtime");
+    let url = format!("http://{}", runtime.local_addr());
+    let mut sig = HttpSignaling::new(&url).expect("http signaling");
+    let mut ctrl =
+        TailySession::connect_as_controller(&caps_controller(), &mut sig).expect("connect");
+    assert_eq!(sig.session_id().as_deref(), Some("taily-1"));
+
+    let frames = Arc::new(Mutex::new(Vec::<Vec<u8>>::new()));
+    let ctrl_frames = frames.clone();
+    ctrl.on_media_data(move |sample| {
+        ctrl_frames.lock().unwrap().push(sample.data.to_vec());
+    });
+
+    let mut source = FakeFrameSource::new();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut sent_input = false;
+    let mut last_push = Instant::now() - Duration::from_secs(1);
+    while Instant::now() < deadline {
+        drive_controller(&mut ctrl).expect("drive controller");
+        if last_push.elapsed() >= Duration::from_millis(60) {
+            let (nal, key) = source.next_frame();
+            runtime.push_encoded(&nal, key).expect("push encoded");
+            last_push = Instant::now();
+        }
+        if !sent_input
+            && ctrl.channel_open(INPUT_CHANNEL)
+            && frames.lock().unwrap().len() >= 2
+        {
+            ctrl.send_input(InputEvent::MouseMove { x: 9, y: 8 })
+                .expect("send input");
+            sent_input = true;
+        }
+        if sent_input
+            && recorded
+                .lock()
+                .unwrap()
+                .contains(&InputEvent::MouseMove { x: 9, y: 8 })
+        {
+            break;
+        }
+    }
+
+    let status: serde_json::Value = serde_json::from_str(&runtime.status_json()).unwrap();
+    assert_eq!(status["ok"], serde_json::json!(true));
+    assert!(status["encodedFrames"].as_u64().unwrap() >= 2);
+
+    let got = frames.lock().unwrap().clone();
+    assert!(got.len() >= 2, "controller received {} frames", got.len());
+    assert!(
+        recorded
+            .lock()
+            .unwrap()
+            .contains(&InputEvent::MouseMove { x: 9, y: 8 }),
+        "runtime input callback missing MouseMove"
+    );
+
+    drop(ctrl);
+    drop(runtime);
+}

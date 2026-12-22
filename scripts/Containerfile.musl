@@ -1,0 +1,19 @@
+# Pinned musl build environment for Taily (no host musl-gcc / toolchain needed).
+# Built once by scripts/build-musl.sh, then reused from local podman storage.
+FROM docker.io/library/alpine:3.21
+
+# musl-dev: static libc; build-base: cc/c++/make for openh264 + ring (cc);
+# pkgconf: build-script discovery; curl+ca-certificates: rustup bootstrap.
+RUN apk add --no-cache build-base musl-dev pkgconf curl ca-certificates
+
+ENV RUSTUP_HOME=/usr/local/rustup \
+    CARGO_HOME=/usr/local/cargo \
+    PATH=/usr/local/cargo/bin:$PATH
+
+# Stable toolchain + musl std target. (Alpine's packaged rust lags behind
+# current crates' MSRV, so rustup is used to pin a modern stable compiler.)
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+      | sh -s -- -y --no-modify-path --profile minimal --default-toolchain stable \
+ && rustup target add x86_64-unknown-linux-musl
+
+WORKDIR /work

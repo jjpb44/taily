@@ -1,0 +1,10 @@
+/home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/target/release/build/owned_ttf_parser/5cdac4d72024c27f/out/owned_ttf_parser-5cdac4d72024c27f.d: /home/jjpb/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/lib.rs /home/jjpb/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/convert.rs /home/jjpb/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/owned.rs /home/jjpb/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/preparse.rs
+
+/home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/target/release/build/owned_ttf_parser/5cdac4d72024c27f/out/libowned_ttf_parser-5cdac4d72024c27f.rlib: /home/jjpb/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/lib.rs /home/jjpb/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/convert.rs /home/jjpb/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/owned.rs /home/jjpb/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/preparse.rs
+
+/home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/target/release/build/owned_ttf_parser/5cdac4d72024c27f/out/libowned_ttf_parser-5cdac4d72024c27f.rmeta: /home/jjpb/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/lib.rs /home/jjpb/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/convert.rs /home/jjpb/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/owned.rs /home/jjpb/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/preparse.rs
+
+/home/jjpb/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/lib.rs:
+/home/jjpb/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/convert.rs:
+/home/jjpb/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/owned.rs:
+/home/jjpb/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/owned_ttf_parser-0.25.3/src/preparse.rs:

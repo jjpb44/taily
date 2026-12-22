@@ -1,0 +1,9 @@
+net.taily
+drawable tv_banner
+string accessibility_description
+string accessibility_label
+string app_name
+string notification_channel
+string notification_text
+string notification_title
+xml accessibility_service_config

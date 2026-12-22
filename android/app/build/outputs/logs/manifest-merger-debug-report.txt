@@ -1,0 +1,129 @@
+-- Merging decision tree log ---
+manifest
+ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:2:1-57:12
+INJECTED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:2:1-57:12
+INJECTED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:2:1-57:12
+INJECTED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:2:1-57:12
+	package
+		INJECTED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml
+	android:versionName
+		INJECTED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml
+	android:versionCode
+		INJECTED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml
+	xmlns:android
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:2:11-69
+uses-permission#android.permission.INTERNET
+ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:4:5-67
+	android:name
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:4:22-64
+uses-permission#android.permission.ACCESS_NETWORK_STATE
+ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:5:5-79
+	android:name
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:5:22-76
+uses-permission#android.permission.FOREGROUND_SERVICE
+ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:6:5-77
+	android:name
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:6:22-74
+uses-permission#android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION
+ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:7:5-94
+	android:name
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:7:22-91
+uses-permission#android.permission.POST_NOTIFICATIONS
+ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:8:5-77
+	android:name
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:8:22-74
+uses-feature#android.software.leanback
+ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:10:5-87
+	android:required
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:10:60-84
+	android:name
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:10:19-59
+uses-feature#android.hardware.touchscreen
+ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:11:5-90
+	android:required
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:11:63-87
+	android:name
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:11:19-62
+application
+ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:13:5-56:19
+INJECTED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:13:5-56:19
+	android:extractNativeLibs
+		INJECTED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml
+	android:supportsRtl
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:17:9-35
+	android:label
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:16:9-41
+	android:allowBackup
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:14:9-35
+	android:banner
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:15:9-45
+	android:theme
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:18:9-72
+activity#net.taily.MainActivity
+ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:20:9-27:20
+	android:exported
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:22:13-36
+	android:name
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:21:13-41
+intent-filter#action:name:android.intent.action.MAIN+category:name:android.intent.category.LAUNCHER
+ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:23:13-26:29
+action#android.intent.action.MAIN
+ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:24:17-69
+	android:name
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:24:25-66
+category#android.intent.category.LAUNCHER
+ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:25:17-77
+	android:name
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:25:27-74
+activity#net.taily.TvActivity
+ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:29:9-37:20
+	android:exported
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:31:13-36
+	android:theme
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:32:13-70
+	android:name
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:30:13-39
+intent-filter#action:name:android.intent.action.MAIN+category:name:android.intent.category.LEANBACK_LAUNCHER
+ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:33:13-36:29
+category#android.intent.category.LEANBACK_LAUNCHER
+ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:35:17-86
+	android:name
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:35:27-83
+service#net.taily.HostService
+ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:39:9-42:63
+	android:exported
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:41:13-37
+	android:foregroundServiceType
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:42:13-60
+	android:name
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:40:13-40
+service#net.taily.AccessibilityInputService
+ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:44:9-55:19
+	android:label
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:47:13-56
+	android:exported
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:46:13-37
+	android:permission
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:48:13-79
+	android:name
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:45:13-54
+intent-filter#action:name:android.accessibilityservice.AccessibilityService
+ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:49:13-51:29
+action#android.accessibilityservice.AccessibilityService
+ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:50:17-92
+	android:name
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:50:25-89
+meta-data#android.accessibilityservice
+ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:52:13-54:72
+	android:resource
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:54:17-69
+	android:name
+		ADDED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml:53:17-60
+uses-sdk
+INJECTED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml
+INJECTED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml
+	android:targetSdkVersion
+		INJECTED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml
+	android:minSdkVersion
+		INJECTED from /home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/AndroidManifest.xml

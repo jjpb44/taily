@@ -1,0 +1,10 @@
+[
+    {
+        "merged": "net.taily.app-debug-3:/xml_accessibility_service_config.xml.flat",
+        "source": "net.taily.app-main-5:/xml/accessibility_service_config.xml"
+    },
+    {
+        "merged": "net.taily.app-debug-3:/drawable_tv_banner.xml.flat",
+        "source": "net.taily.app-main-5:/drawable/tv_banner.xml"
+    }
+]

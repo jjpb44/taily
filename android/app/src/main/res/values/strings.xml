@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Taily</string>
+    <string name="accessibility_label">Taily input</string>
+    <string name="accessibility_description">Injects touch and key input from the Taily controller into this device.</string>
+    <string name="notification_channel">Taily host</string>
+    <string name="notification_title">Taily host is streaming</string>
+    <string name="notification_text">MediaProjection + WebRTC active</string>
+</resources>

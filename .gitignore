@@ -1,0 +1,4 @@
+target/
+upstream/
+.beads/
+android/app/build/

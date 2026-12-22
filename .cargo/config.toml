@@ -1,0 +1,8 @@
+[target.aarch64-linux-android]
+# NDK clang wrapper for API 24 (minSdk 24). `android/build-rust.sh` puts the
+# NDK toolchain bin directory on PATH; install NDK via sdkmanager "ndk;<ver>"
+# or `cargo ndk -t arm64-v8a build`.
+linker = "aarch64-linux-android24-clang"
+
+[target.x86_64-linux-android]
+linker = "x86_64-linux-android24-clang"

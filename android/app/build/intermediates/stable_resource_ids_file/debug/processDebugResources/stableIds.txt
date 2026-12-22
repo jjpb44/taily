@@ -1,0 +1,8 @@
+net.taily:xml/accessibility_service_config = 0x7f030000
+net.taily:string/notification_title = 0x7f020005
+net.taily:drawable/tv_banner = 0x7f010000
+net.taily:string/app_name = 0x7f020002
+net.taily:string/accessibility_label = 0x7f020001
+net.taily:string/notification_channel = 0x7f020003
+net.taily:string/notification_text = 0x7f020004
+net.taily:string/accessibility_description = 0x7f020000

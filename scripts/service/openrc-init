@@ -1,0 +1,15 @@
+#!/sbin/openrc-run
+# OpenRC service: install as /etc/init.d/taily-hostd && rc-update add taily-hostd default
+# (or run in a user instance with `supervise-daemon --user`).
+name="taily-hostd"
+description="Taily Linux remote-control host (foreground daemon)"
+command="/usr/bin/taily-hostd"
+command_background="yes"
+pidfile="/run/${RC_SVCNAME}.pid"
+output_log="/var/log/${RC_SVCNAME}.log"
+error_log="/var/log/${RC_SVCNAME}.log"
+
+depend() {
+    need net
+    after display-manager
+}

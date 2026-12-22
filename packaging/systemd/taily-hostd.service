@@ -1,0 +1,19 @@
+# Optional systemd *user* unit (taily-hostd is a plain foreground binary and
+# also runs under runit/OpenRC/s6 or `nohup` — systemd is not required).
+# Install: cp packaging/systemd/taily-hostd.service ~/.config/systemd/user/
+#          systemctl --user daemon-reload && systemctl --user enable --now taily-hostd
+[Unit]
+Description=Taily Linux remote-control host daemon
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/taily-hostd
+# Needed for X11 capture/input injection; adjust to your session's display.
+Environment=DISPLAY=:0
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

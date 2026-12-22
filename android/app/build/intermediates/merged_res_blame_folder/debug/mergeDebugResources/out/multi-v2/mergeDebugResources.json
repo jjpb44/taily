@@ -1,0 +1,26 @@
+{
+    "logs": [
+        {
+            "outputFile": "net.taily.app-debug-3:/values_values.arsc.flat",
+            "map": [
+                {
+                    "source": "/home/jjpb/Q/1.Dev/1a.Pers/1a21.Taily/android/app/src/main/res/values/strings.xml",
+                    "from": {
+                        "startLines": "4,3,2,5,7,6",
+                        "startColumns": "4,4,4,4,4,4",
+                        "startOffsets": "158,98,55,284,415,344",
+                        "endColumns": "125,59,42,59,77,70",
+                        "endOffsets": "279,153,93,339,488,410"
+                    },
+                    "to": {
+                        "startLines": "2,3,4,5,6,7",
+                        "startColumns": "4,4,4,4,4,4",
+                        "startOffsets": "55,181,241,284,344,422",
+                        "endColumns": "125,59,42,59,77,70",
+                        "endOffsets": "176,236,279,339,417,488"
+                    }
+                }
+            ]
+        }
+    ]
+}

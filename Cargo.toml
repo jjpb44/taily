@@ -1,0 +1,22 @@
+[workspace]
+resolver = "2"
+members = ["core", "linux", "android/rust"]
+# Future members: android, bench
+
+[workspace.package]
+edition = "2021"
+rust-version = "1.80"
+license = "AGPL-3.0-only"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+str0m = { version = "0.26", default-features = false, features = ["rust-crypto"] }
+
+# Vendored patch: str0m's RustCrypto backend otherwise enables dimpl's
+# `rcgen` feature, which hard-wires rcgen -> aws-lc-rs (C/asm). The patched
+# copy generates its DTLS cert with rcgen's `ring` backend instead, keeping
+# ring as the only C crypto dependency.
+[patch.crates-io]
+str0m-rust-crypto = { path = "vendor/str0m-rust-crypto" }
