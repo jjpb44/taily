@@ -3,6 +3,7 @@
 //! Kept free of JNI/Android types so it can be driven from plain `cargo test`
 //! with `InProcessSignaling` (see `tests/host_flow.rs`).
 
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -29,6 +30,8 @@ struct SessionSlot {
 
 pub struct Engine {
     caps: SessionCaps,
+    /// UDP bind IP for new host sessions; `None` keeps the loopback default.
+    bind_ip: Option<IpAddr>,
     sink: Arc<dyn InputCallback>,
     sessions: Vec<SessionSlot>,
     rtp_step: u64,
@@ -40,9 +43,18 @@ pub struct Engine {
 
 impl Engine {
     pub fn new(caps: SessionCaps, sink: Arc<dyn InputCallback>) -> Self {
+        Self::new_with_bind_ip(caps, None, sink)
+    }
+
+    pub fn new_with_bind_ip(
+        caps: SessionCaps,
+        bind_ip: Option<IpAddr>,
+        sink: Arc<dyn InputCallback>,
+    ) -> Self {
         let fps = if caps.max_fps == 0 { 30 } else { caps.max_fps } as u64;
         Self {
             caps,
+            bind_ip,
             sink,
             sessions: Vec::new(),
             rtp_step: (90_000 / fps).max(1),
@@ -54,7 +66,12 @@ impl Engine {
     }
 
     pub fn from_config(config: &HostConfig, sink: Arc<dyn InputCallback>) -> Self {
-        Self::new(config.to_session_caps(), sink)
+        Self::new_with_bind_ip(config.to_session_caps(), config.bind_ip(), sink)
+    }
+
+    /// UDP IP new host sessions bind to (`None` = loopback default).
+    pub fn bind_ip(&self) -> Option<IpAddr> {
+        self.bind_ip
     }
 
     pub fn caps(&self) -> &SessionCaps {
@@ -63,8 +80,8 @@ impl Engine {
 
     /// Accept a controller SDP offer and return the answer SDP.
     pub fn accept_offer(&mut self, offer_sdp: &str) -> Result<String, String> {
-        let (mut host, answer) =
-            TailySession::accept_as_host(&self.caps, offer_sdp).map_err(|e| e.to_string())?;
+        let (mut host, answer) = TailySession::accept_as_host_on(&self.caps, offer_sdp, self.bind_ip)
+            .map_err(|e| e.to_string())?;
         let sink = self.sink.clone();
         host.on_input_event(move |ev| sink.on_input(&ev));
         self.sessions.push(SessionSlot { host, rtp_ts: 0 });

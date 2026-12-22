@@ -16,3 +16,4 @@ taily-core = { path = "../../core" }
 serde.workspace = true
 serde_json.workspace = true
 jni = "0.21"
+if-addrs = "0.16"

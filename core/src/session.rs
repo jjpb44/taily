@@ -20,7 +20,7 @@
 
 use std::collections::HashMap;
 use std::io::ErrorKind;
-use std::net::{SocketAddr, UdpSocket};
+use std::net::{IpAddr, SocketAddr, UdpSocket};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -119,8 +119,11 @@ struct Inner {
 }
 
 impl Inner {
-    fn new(caps: SessionCaps) -> Result<Self, SessionError> {
-        let socket = UdpSocket::bind("127.0.0.1:0")?;
+    fn new(caps: SessionCaps, bind: Option<IpAddr>) -> Result<Self, SessionError> {
+        let socket = match bind {
+            Some(ip) => UdpSocket::bind((ip, 0)).or_else(|_| UdpSocket::bind("127.0.0.1:0"))?,
+            None => UdpSocket::bind("127.0.0.1:0")?,
+        };
         let local_addr = socket.local_addr()?;
         let rtc = Rtc::builder().build(Instant::now());
         let mut inner = Self {
@@ -297,7 +300,7 @@ impl TailySession {
         caps: &SessionCaps,
         transport: &mut T,
     ) -> Result<Controller, SessionError> {
-        let mut inner = Inner::new(caps.clone())?;
+        let mut inner = Inner::new(caps.clone(), None)?;
 
         let (offer, pending) = {
             let mut api = inner.rtc.sdp_api();
@@ -328,7 +331,17 @@ impl TailySession {
         caps: &SessionCaps,
         offer_sdp: &str,
     ) -> Result<(Host, String), SessionError> {
-        let mut inner = Inner::new(caps.clone())?;
+        Self::accept_as_host_on(caps, offer_sdp, None)
+    }
+
+    /// Host side, binding the UDP socket to `local_ip` (the interface the
+    /// controller will reach). Falls back to loopback if the bind fails.
+    pub fn accept_as_host_on(
+        caps: &SessionCaps,
+        offer_sdp: &str,
+        local_ip: Option<IpAddr>,
+    ) -> Result<(Host, String), SessionError> {
+        let mut inner = Inner::new(caps.clone(), local_ip)?;
         let offer = SdpOffer::from_sdp_string(offer_sdp)
             .map_err(|e| SessionError::Sdp(e.to_string()))?;
         let answer = inner.rtc.sdp_api().accept_offer(offer)?;

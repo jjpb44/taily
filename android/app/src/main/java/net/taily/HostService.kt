@@ -107,8 +107,12 @@ class HostService : Service() {
         enc.start()
         encoder = enc
 
-        // Hand Rust the codec actually chosen (HEVC or H.264 fallback).
+        // Hand Rust the codec actually chosen (HEVC or H.264 fallback) and the
+        // Wi-Fi/LAN IPv4 the controller must reach (so the ICE candidate is not
+        // loopback). Rust also auto-detects; this is the authoritative hint.
         val caps = JSONObject(capsJson).put("codec", enc.codecName)
+        val localIp = HostControl.localIpv4()
+        if (localIp != "0.0.0.0") caps.put("localIp", localIp)
         val rc = TailyHost.nativeStart(caps.toString())
         if (rc != 0) throw IllegalStateException("TailyHost.nativeStart failed ($rc)")
         running = true

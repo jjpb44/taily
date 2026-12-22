@@ -241,6 +241,7 @@ fn runtime_http_offer_streams_frames_to_loopback_controller() {
         max_fps: 30,
         max_bitrate_mbps: 10,
         audio: false,
+        local_ip: Some("127.0.0.1".into()),
     };
     let runtime = HostRuntime::start(config, sink).expect("start runtime");
     let url = format!("http://{}", runtime.local_addr());
@@ -300,4 +301,46 @@ fn runtime_http_offer_streams_frames_to_loopback_controller() {
 
     drop(ctrl);
     drop(runtime);
+}
+
+/// Regression: the host answer must advertise a reachable interface IP, not
+/// loopback, so a controller on another machine can complete ICE.
+#[test]
+fn host_answer_advertises_configured_interface_ip() {
+    // Explicit interface IP (as Kotlin `localIp` / detected iface supplies).
+    let ip = HostConfig::default()
+        .bind_ip()
+        .unwrap_or_else(|| "127.0.0.1".parse().unwrap());
+    let (mut ctrl_sig, host_sig) = InProcessSignaling::pair();
+    let ctrl_caps = caps_controller();
+    let ctrl_thread = thread::spawn(move || {
+        TailySession::connect_as_controller(&ctrl_caps, &mut ctrl_sig)
+    });
+    let offer = host_sig.recv().expect("offer");
+    let (host, answer) =
+        TailySession::accept_as_host_on(&caps_host(), &offer, Some(ip)).expect("accept");
+    host_sig.send(&answer).expect("answer");
+    let ctrl = ctrl_thread.join().expect("join").expect("connect");
+    assert!(
+        answer
+            .lines()
+            .any(|l| l.contains("a=candidate:") && l.contains(&ip.to_string())),
+        "answer candidate must use {ip}:\n{answer}"
+    );
+    drop(host);
+    drop(ctrl);
+}
+
+/// When caps carry no `localIp`, the android engine still selects a
+/// non-loopback interface automatically (if-addrs) — unless the host only has
+/// loopback, where loopback stays the guarded default.
+#[test]
+fn engine_auto_detects_non_loopback_bind_ip() {
+    let cfg = HostConfig::from_json(r#"{"port":0}"#).unwrap();
+    let expected = cfg.bind_ip();
+    let engine = Engine::from_config(&cfg, Arc::new(RecordingCallback { events: Arc::new(Mutex::new(Vec::new())) }));
+    assert_eq!(engine.bind_ip(), expected);
+    if let Some(ip) = expected {
+        assert!(!ip.is_loopback(), "auto-detected bind ip must not be loopback: {ip}");
+    }
 }
