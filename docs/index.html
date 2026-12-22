@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Taily — control remoto Linux ↔ Android</title>
+<meta name="description" content="Taily: controla tu Android TV o teléfono desde Linux (y al revés). Sin cuentas, sin nube, por Tailscale o LAN.">
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --bg:#0B1424; --surface:#152238; --surface2:#1E314F; --line:#2A3F5F;
+    --cream:#FAE39D; --cream-soft:#FEF0D6; --blue:#7191B8; --blue-bright:#8FB3DC; --brown:#976B5E;
+  }
+  *{box-sizing:border-box}
+  html,body{
+    -webkit-user-select:none; user-select:none;
+    -webkit-tap-highlight-color:transparent;
+    margin:0; min-height:100dvh;
+  }
+  body{
+    background:var(--bg); color:var(--cream-soft);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    display:grid; place-items:center; padding:4vmin;
+  }
+  main{position:relative; width:88vmin; max-width:620px; text-align:center}
+  h1{
+    margin:0 0 2.4vmin; font-size:clamp(40px,10vmin,64px); font-weight:800;
+    color:var(--cream); letter-spacing:.02em;
+  }
+  p{margin:0 0 3.6vmin; font-size:clamp(16px,3.4vmin,20px); line-height:1.4; color:var(--cream-soft)}
+  p b{color:var(--cream)}
+  .dl{
+    display:block; padding:2.8vmin 4vmin; border-radius:999px; background:var(--cream);
+    color:var(--bg); font-size:clamp(18px,4.2vmin,24px); font-weight:700; text-decoration:none;
+    border:3px solid var(--brown);
+    transition:transform .2s cubic-bezier(.2,.8,.2,1), box-shadow .2s, background .3s;
+  }
+  a.dl:focus-visible,a.dl:hover{transform:scale(1.03); box-shadow:0 0 0 4px var(--blue-bright); outline:none}
+  .steps{
+    margin:3vmin auto 0; text-align:left; max-width:460px;
+    font-size:clamp(13px,2.6vmin,16px); color:var(--blue-bright); line-height:1.7;
+  }
+  .steps li{margin-bottom:.6vmin}
+  .meta{margin-top:2.6vmin; font-size:clamp(12px,2vmin,15px); color:var(--blue); line-height:1.6}
+  .meta a{color:var(--blue-bright)}
+  .raise{animation:rise .55s cubic-bezier(.2,.8,.2,1) both}
+  @keyframes rise{from{opacity:0; transform:translateY(12px)}to{opacity:1; transform:none}}
+  @media (prefers-reduced-motion:reduce){.raise{animation:none}}
+</style>
+</head>
+<body>
+<main class="raise">
+  <h1>Taily</h1>
+  <p>Controla tu <b>Android TV</b> o tu teléfono desde <b>Linux</b> — y al revés.<br>
+     Sin cuentas, sin nube. Por <b>Tailscale</b> o LAN.</p>
+  <a class="dl" id="dl" href="https://github.com/jjpb44/taily/releases/latest">Descargar Taily</a>
+  <ol class="steps">
+    <li>Instala el APK y abre <b>Taily</b>.</li>
+    <li>Activa <b>Accesibilidad → Taily input</b>.</li>
+    <li>Toca <b>Start host</b> y acepta la captura.</li>
+    <li>Desde Linux: <b>taily watch http://IP-del-móvil:8080</b></li>
+  </ol>
+  <div class="meta">
+    <span id="ver">Buscando la última versión…</span><br>
+    <a href="https://github.com/jjpb44/taily">código fuente</a> · AGPL-3.0
+  </div>
+</main>
+<script>
+(async () => {
+  const dl = document.getElementById('dl');
+  const ver = document.getElementById('ver');
+  try {
+    const r = await fetch('https://api.github.com/repos/jjpb44/taily/releases/latest', {cache:'no-store'});
+    if (r.ok) {
+      const j = await r.json();
+      const tag = (j.tag_name || '').replace(/^v/, '');
+      const apk = (j.assets || []).find(a => /^taily[\w.\-]*\.apk$/i.test((a.name || '').trim()) && a.size > 0);
+      if (apk) {
+        dl.href = apk.browser_download_url;
+        ver.textContent = 'versión ' + tag + ' · ' + (apk.size / 1048576).toFixed(1) + ' MB · arm64';
+      } else if (tag) ver.textContent = 'versión ' + tag;
+    }
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>
