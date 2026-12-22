@@ -1,0 +1,117 @@
+{
+  "config": {
+    "bitrate_kbps": 8000,
+    "frames_requested": 60,
+    "height": 1080,
+    "impaired": false,
+    "impairment": null,
+    "source": "x11",
+    "target_fps": 30,
+    "width": 1920
+  },
+  "frame_interval_ms": {
+    "max": 159.804,
+    "mean": 42.877,
+    "n": 59,
+    "p50": 40.826,
+    "p95": 46.793,
+    "p99": 159.804
+  },
+  "harness": "taily-bench",
+  "host_error": null,
+  "host_stage_ms": {
+    "capture": {
+      "max": 18.53,
+      "mean": 12.376,
+      "n": 60,
+      "p50": 11.464,
+      "p95": 15.651,
+      "p99": 18.53
+    },
+    "encode": {
+      "max": 147.208,
+      "mean": 30.738,
+      "n": 60,
+      "p50": 27.847,
+      "p95": 34.042,
+      "p99": 147.208
+    },
+    "send": {
+      "max": 0.078,
+      "mean": 0.012,
+      "n": 60,
+      "p50": 0.011,
+      "p95": 0.018,
+      "p99": 0.078
+    }
+  },
+  "integrity": {
+    "corrupt_strip_frames": 0,
+    "strip_mismatches": 0
+  },
+  "latency_ms": {
+    "capture_to_encode": {
+      "max": 18.53,
+      "mean": 12.376,
+      "n": 60,
+      "p50": 11.464,
+      "p95": 15.651,
+      "p99": 18.53
+    },
+    "decode": {
+      "max": 27.889,
+      "mean": 10.928,
+      "n": 60,
+      "p50": 10.295,
+      "p95": 14.868,
+      "p99": 27.889
+    },
+    "encode": {
+      "max": 147.208,
+      "mean": 30.738,
+      "n": 60,
+      "p50": 27.847,
+      "p95": 34.042,
+      "p99": 147.208
+    },
+    "end_to_end": {
+      "max": 176.052,
+      "mean": 54.259,
+      "n": 60,
+      "p50": 50.806,
+      "p95": 56.694,
+      "p99": 176.052
+    },
+    "send_to_decode_arrival": {
+      "max": 1.682,
+      "mean": 0.202,
+      "n": 60,
+      "p50": 0.1,
+      "p95": 0.601,
+      "p99": 1.682
+    }
+  },
+  "notes": [
+    "single process: host thread and controller main thread; same monotonic clock",
+    "glass-to-glass estimate = decoded-frame-ready wallclock minus capture-start timestamp read from pixel strip",
+    "send->decode arrival includes write_video drain (RTP packetize + crypto + UDP send) and str0m depayload",
+    "CPU% covers first-send -> end-of-decode window from /proc/self/stat; RSS is process VmRSS/VmHWM",
+    "impairment applied: false (tc netem on lo: 3% loss + 40ms delay = ~80ms RTT when true)"
+  ],
+  "timestamp_utc": "unix:1797967898",
+  "totals": {
+    "achieved_fps": 23.323,
+    "bytes_sent": 106713,
+    "cpu_pct": 118.791,
+    "decoded_fps": 23.327,
+    "frames_decoded": 60,
+    "frames_sent": 60,
+    "keyframes": 1,
+    "loss_pct": 0.0,
+    "rss_kb": 55796,
+    "rss_peak_kb": 108352,
+    "rss_sampled_peak_kb": 108352,
+    "samples_received": 60,
+    "streaming_elapsed_s": 2.568
+  }
+}

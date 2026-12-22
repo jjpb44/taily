@@ -2400,6 +2400,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "taily-bench"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde_json",
+ "str0m",
+ "taily-core",
+ "taily-linux",
+]
+
+[[package]]
 name = "taily-core"
 version = "0.1.0"
 dependencies = [

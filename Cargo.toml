@@ -1,7 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["core", "linux", "android/rust"]
-# Future members: android, bench
+members = ["core", "linux", "android/rust", "bench"]
 
 [workspace.package]
 edition = "2021"
