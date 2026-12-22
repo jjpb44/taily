@@ -16,7 +16,12 @@ find_ndk() {
   if [[ -n "${ANDROID_NDK_HOME:-}" && -d "$ANDROID_NDK_HOME" ]]; then
     echo "$ANDROID_NDK_HOME"; return
   fi
-  for sdk in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" /opt/android-sdk "$HOME/Android/Sdk"; do
+  for ndk in "${ANDROID_NDK_HOME:-}" "$HOME/.local/share/android-ndk"/*; do
+    if [[ -d "$ndk" ]]; then
+      echo "$ndk"; return
+    fi
+  done
+  for sdk in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" /opt/android-sdk "$HOME/.local/share/android-sdk"; do
     [[ -d "$sdk/ndk" ]] || continue
     # pick the newest complete NDK (must contain the llvm toolchain)
     for d in $(ls -1dt "$sdk"/ndk/*/ 2>/dev/null); do

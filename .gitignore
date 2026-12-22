@@ -2,3 +2,5 @@ target/
 upstream/
 .beads/
 android/app/build/
+android/app/src/main/jniLibs/
+dist/*.apk
