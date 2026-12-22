@@ -15,7 +15,9 @@ use taily_core::session::{Controller, SessionError, TailySession, INPUT_CHANNEL,
 use taily_core::signaling::{HttpSignaling, InProcessSignaling};
 
 use taily_android::config::HostConfig;
-use taily_android::engine::{Engine, InputCallback};
+use taily_android::engine::{
+    negotiate_codec, offered_video_codecs, Engine, InputCallback, OfferedCodecs,
+};
 use taily_android::runtime::HostRuntime;
 
 struct RecordingCallback {
@@ -65,11 +67,15 @@ fn caps_host() -> SessionCaps {
 }
 
 fn caps_controller() -> SessionCaps {
+    caps_controller_codec(Codec::H264)
+}
+
+fn caps_controller_codec(codec: Codec) -> SessionCaps {
     SessionCaps {
         codec: CodecPref {
-            codec: Codec::H264,
+            codec,
             profile_id: None,
-            packetization_mode: Some(1),
+            packetization_mode: if codec == Codec::H264 { Some(1) } else { None },
         },
         audio: false,
         max_fps: 60,
@@ -78,6 +84,26 @@ fn caps_controller() -> SessionCaps {
         local_hosts: false,
         local_controls: true,
     }
+}
+
+fn noop_sink() -> Arc<RecordingCallback> {
+    Arc::new(RecordingCallback {
+        events: Arc::new(Mutex::new(Vec::new())),
+    })
+}
+
+fn connect_controller_offer(codec: Codec) -> (String, InProcessSignaling, thread::JoinHandle<Result<Controller, SessionError>>) {
+    let (host_sig, mut ctrl_sig) = InProcessSignaling::pair();
+    let ctrl_caps = caps_controller_codec(codec);
+    let join = thread::spawn(move || {
+        TailySession::connect_as_controller_on(
+            &ctrl_caps,
+            &mut ctrl_sig,
+            Some("127.0.0.1".parse().unwrap()),
+        )
+    });
+    let offer = host_sig.recv().expect("offer");
+    (offer, host_sig, join)
 }
 
 fn drive_controller(ctrl: &mut Controller) -> Result<(), SessionError> {
@@ -96,7 +122,11 @@ fn engine_streams_fake_frames_and_decodes_input_to_callback() {
     let sink = Arc::new(RecordingCallback {
         events: recorded.clone(),
     });
-    let mut engine = Engine::new(caps_host(), sink);
+    let mut engine = Engine::new_with_bind_ip(
+        caps_host(),
+        Some("127.0.0.1".parse().unwrap()),
+        sink,
+    );
 
     let (host_sig, mut ctrl_sig) = InProcessSignaling::pair();
     let frames_received = Arc::new(Mutex::new(Vec::<Vec<u8>>::new()));
@@ -108,7 +138,12 @@ fn engine_streams_fake_frames_and_decodes_input_to_callback() {
     // then send MouseMove (mouse channel) + DpadDir + Key (input channel).
     let ctrl_thread = thread::spawn(move || -> Controller {
         let mut ctrl =
-            TailySession::connect_as_controller(&caps_controller(), &mut ctrl_sig).expect("connect");
+            TailySession::connect_as_controller_on(
+            &caps_controller(),
+            &mut ctrl_sig,
+            Some("127.0.0.1".parse().unwrap()),
+        )
+        .expect("connect");
         let ctrl_frames_cb = ctrl_frames.clone();
         ctrl.on_media_data(move |sample| {
             ctrl_frames_cb.lock().unwrap().push(sample.data.to_vec());
@@ -248,7 +283,12 @@ fn runtime_http_offer_streams_frames_to_loopback_controller() {
     let url = format!("http://{}", runtime.local_addr());
     let mut sig = HttpSignaling::new(&url).expect("http signaling");
     let mut ctrl =
-        TailySession::connect_as_controller(&caps_controller(), &mut sig).expect("connect");
+        TailySession::connect_as_controller_on(
+        &caps_controller(),
+        &mut sig,
+        Some("127.0.0.1".parse().unwrap()),
+    )
+    .expect("connect");
     assert_eq!(sig.session_id().as_deref(), Some("taily-1"));
 
     let frames = Arc::new(Mutex::new(Vec::<Vec<u8>>::new()));
@@ -334,7 +374,11 @@ fn host_answer_advertises_configured_interface_ip() {
     let (mut ctrl_sig, host_sig) = InProcessSignaling::pair();
     let ctrl_caps = caps_controller();
     let ctrl_thread = thread::spawn(move || {
-        TailySession::connect_as_controller(&ctrl_caps, &mut ctrl_sig)
+        TailySession::connect_as_controller_on(
+            &ctrl_caps,
+            &mut ctrl_sig,
+            Some("127.0.0.1".parse().unwrap()),
+        )
     });
     let offer = host_sig.recv().expect("offer");
     let (host, answer) =
@@ -363,4 +407,126 @@ fn engine_auto_detects_non_loopback_bind_ip() {
     if let Some(ip) = expected {
         assert!(!ip.is_loopback(), "auto-detected bind ip must not be loopback: {ip}");
     }
+}
+
+fn engine_with_codec(codec: &str) -> Engine {
+    let cfg = HostConfig::from_json(&format!(
+        r#"{{"codec":"{codec}","localIp":"127.0.0.1","port":0}}"#
+    ))
+    .unwrap();
+    Engine::from_config(&cfg, noop_sink())
+}
+
+#[test]
+fn offered_video_codecs_parser_and_negotiation_matrix() {
+    let sdp_h264 = "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\n\
+                    m=video 9 UDP/TLS/RTP/SAVPF 127 121\r\na=rtpmap:127 H264/90000\r\n\
+                    a=rtpmap:121 rtx/90000\r\n";
+    let sdp_h265 = "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 102\r\na=rtpmap:102 H265/90000\r\n";
+    let sdp_both = "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 127 102\r\na=rtpmap:127 H264/90000\r\n\
+                    a=rtpmap:102 HEVC/90000\r\n";
+
+    assert_eq!(
+        offered_video_codecs(sdp_h264),
+        OfferedCodecs { h264: true, h265: false }
+    );
+    assert_eq!(
+        offered_video_codecs(sdp_h265),
+        OfferedCodecs { h264: false, h265: true }
+    );
+    assert_eq!(
+        offered_video_codecs(sdp_both),
+        OfferedCodecs { h264: true, h265: true }
+    );
+    // Audio H265/rtx-style lines must not leak into the video set.
+    assert_eq!(
+        offered_video_codecs("v=0\r\nm=audio 9 RTP/AVP 102\r\na=rtpmap:102 H265/90000\r\n"),
+        OfferedCodecs::default()
+    );
+
+    let h264 = OfferedCodecs { h264: true, h265: false };
+    let h265 = OfferedCodecs { h264: false, h265: true };
+    let both = OfferedCodecs { h264: true, h265: true };
+    let none = OfferedCodecs::default();
+    // Matrix: configured hevc only picks h265 when offered; h264-only offer
+    // still gets h264; configured h264 never picks h265; fallback = config.
+    assert_eq!(negotiate_codec(Codec::H265, h264), Codec::H264);
+    assert_eq!(negotiate_codec(Codec::H265, h265), Codec::H265);
+    assert_eq!(negotiate_codec(Codec::H265, both), Codec::H265);
+    assert_eq!(negotiate_codec(Codec::H264, h264), Codec::H264);
+    assert_eq!(negotiate_codec(Codec::H264, both), Codec::H264);
+    assert_eq!(negotiate_codec(Codec::H264, h265), Codec::H264);
+    assert_eq!(negotiate_codec(Codec::H265, none), Codec::H265);
+    assert_eq!(negotiate_codec(Codec::H264, none), Codec::H264);
+}
+
+#[test]
+fn h264_only_offer_gets_h264_answer_even_when_configured_hevc() {
+    for (configured, offer_codec, expected) in [
+        ("hevc", Codec::H264, Codec::H264),
+        ("hevc", Codec::H265, Codec::H265),
+        ("h264", Codec::H264, Codec::H264),
+    ] {
+        let mut engine = engine_with_codec(configured);
+        let (offer, host_sig, join) = connect_controller_offer(offer_codec);
+        let answer = engine.accept_offer(&offer).expect("accept offer");
+        assert_eq!(
+            engine.negotiated_codec(),
+            Some(expected),
+            "configured={configured} offer={offer_codec:?}"
+        );
+        assert_eq!(
+            engine.negotiated_codec_name(),
+            Some(if expected == Codec::H264 { "h264" } else { "h265" })
+        );
+        let expected_name = if expected == Codec::H264 { "H264/" } else { "H265/" };
+        let other_name = if expected == Codec::H264 { "H265/" } else { "H264/" };
+        assert!(
+            answer.contains(expected_name),
+            "answer must advertise {expected_name}:\n{answer}"
+        );
+        assert!(
+            !answer.contains(other_name),
+            "answer must not advertise {other_name}:\n{answer}"
+        );
+        host_sig.send(&answer).expect("send answer");
+        let ctrl = join.join().expect("join").expect("controller connect");
+        drop(ctrl);
+    }
+}
+
+#[test]
+fn runtime_status_reports_negotiated_codec_from_offer() {
+    let config = HostConfig::from_json(
+        r#"{"bind":"127.0.0.1","port":0,"codec":"hevc","localIp":"127.0.0.1"}"#,
+    )
+    .unwrap();
+    let runtime = HostRuntime::start(config, noop_sink()).expect("start runtime");
+    let url = format!("http://{}", runtime.local_addr());
+    let mut sig = HttpSignaling::new(&url).expect("http signaling");
+    let mut ctrl = TailySession::connect_as_controller_on(
+        &caps_controller_codec(Codec::H264),
+        &mut sig,
+        Some("127.0.0.1".parse().unwrap()),
+    )
+    .expect("connect");
+    let answer = ctrl.remote_sdp().expect("answer sdp");
+    assert!(answer.contains("H264/"), "answer must advertise H264:\n{answer}");
+    assert!(!answer.contains("H265/"), "answer must not advertise H265:\n{answer}");
+
+    let status: serde_json::Value = serde_json::from_str(&runtime.status_json()).unwrap();
+    assert_eq!(status["negotiatedCodec"], serde_json::json!("h264"));
+    let http_status: serde_json::Value = {
+        use std::io::{Read, Write};
+        let mut s = std::net::TcpStream::connect(runtime.local_addr()).expect("connect status");
+        s.write_all(b"GET /api/status HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+            .expect("write status");
+        let mut raw = String::new();
+        s.read_to_string(&mut raw).expect("read status");
+        let body = raw.split("\r\n\r\n").nth(1).expect("http body");
+        serde_json::from_str(body).expect("status json")
+    };
+    assert_eq!(http_status["negotiatedCodec"], serde_json::json!("h264"));
+    drop(ctrl);
+    drop(runtime);
 }

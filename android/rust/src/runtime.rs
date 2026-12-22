@@ -57,17 +57,18 @@ impl HostRuntime {
                 let bind_s = bind_ip.map(|ip| ip.to_string());
                 let ifaces_s = ifaces.clone();
                 move || {
-                    let (sessions, connected, raw, encoded) = match engine.lock() {
+                    let (sessions, connected, raw, encoded, negotiated) = match engine.lock() {
                         Ok(e) => (
                             e.session_count(),
                             e.connected_sessions(),
                             e.raw_frames(),
                             e.encoded_frames(),
+                            e.negotiated_codec_name(),
                         ),
-                        Err(_) => (0, 0, 0, 0),
+                        Err(_) => (0, 0, 0, 0, None),
                     };
                     let addr_s = addr_for_status.lock().map(|s| s.clone()).unwrap_or_default();
-                    serde_json::json!({
+                    let mut body = serde_json::json!({
                         "version": TAILY_VERSION,
                         "addr": addr_s,
                         "bindIp": bind_s,
@@ -78,7 +79,11 @@ impl HostRuntime {
                         "encodedFrames": encoded,
                         "codec": codec,
                         "auth": auth,
-                    })
+                    });
+                    if let Some(negotiated) = negotiated {
+                        body["negotiatedCodec"] = serde_json::json!(negotiated);
+                    }
+                    body
                 }
             }),
         );
@@ -175,6 +180,9 @@ impl HostRuntime {
                     "codec": self.config.codec,
                     "auth": !self.config.token.is_empty(),
                 });
+                if let Some(negotiated) = e.negotiated_codec_name() {
+                    body["negotiatedCodec"] = serde_json::json!(negotiated);
+                }
                 if let (Some(obj), Some(diag)) = (body.as_object_mut(), diagnostics.as_object()) {
                     for (k, v) in diag {
                         obj.insert(k.clone(), v.clone());

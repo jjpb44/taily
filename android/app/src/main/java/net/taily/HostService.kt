@@ -44,6 +44,25 @@ class HostService : Service() {
 
     private var projection: MediaProjection? = null
     private var encoder: ScreenCaptureEncoder? = null
+    private val encoderLock = Any()
+    private val codecSyncHandler = Handler(Looper.getMainLooper())
+    private var capsJson: String = "{}"
+    @Volatile
+    private var requestedCodec: String = "h264"
+    @Volatile
+    private var restartingEncoder: Boolean = false
+
+    private val codecSyncTicker = object : Runnable {
+        override fun run() {
+            syncNegotiatedCodec()
+            codecSyncHandler.postDelayed(this, 500)
+        }
+    }
+
+    private fun normalizeCodec(raw: String): String {
+        val v = raw.lowercase()
+        return if (v == "h265" || v == "hevc") "h265" else if (v == "h264") "h264" else ""
+    }
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
@@ -99,6 +118,7 @@ class HostService : Service() {
 
     private fun startCapture(resultCode: Int, data: Intent, capsJson: String) {
         stopCapture()
+        this.capsJson = capsJson
         val mpm = getSystemService(MediaProjectionManager::class.java)
         val mp = mpm.getMediaProjection(resultCode, data)
             ?: throw IllegalStateException("getMediaProjection returned null")
@@ -106,6 +126,8 @@ class HostService : Service() {
         projection = mp
 
         val enc = ScreenCaptureEncoder(this, mp, JSONObject(capsJson))
+        requestedCodec = normalizeCodec(JSONObject(capsJson).optString("codec", "h264"))
+            .ifEmpty { "h264" }
         enc.start()
         encoder = enc
 
@@ -132,20 +154,68 @@ class HostService : Service() {
             NOTIF_ID,
             buildNotification("Streaming ${enc.codecName.uppercase()} ${enc.width}x${enc.height}")
         )
+        codecSyncHandler.removeCallbacks(codecSyncTicker)
+        codecSyncHandler.postDelayed(codecSyncTicker, 500)
+    }
+
+    /** Poll Rust status; restart the encoder if negotiation picked another codec. */
+    private fun syncNegotiatedCodec() {
+        if (!running || restartingEncoder) return
+        val status = runCatching { JSONObject(TailyHost.nativeStatus()) }.getOrNull() ?: return
+        if (status.isNull("negotiatedCodec")) return
+        val negotiated = normalizeCodec(status.optString("negotiatedCodec", ""))
+        if (negotiated.isEmpty() || negotiated == requestedCodec) return
+        restartingEncoder = true
+        Thread({
+            try {
+                restartEncoder(negotiated)
+            } catch (e: Throwable) {
+                Log.d("Taily", "encoder codec restart failed: ${e.message}")
+            } finally {
+                restartingEncoder = false
+            }
+        }, "taily-codec-sync").start()
+    }
+
+    /** Recreate only the MediaCodec encoder (MediaProjection stays alive). */
+    private fun restartEncoder(codec: String) {
+        synchronized(encoderLock) {
+            if (!running) return
+            val mp = projection ?: return
+            encoder?.stop()
+            if (!running || projection !== mp) return
+            val caps = JSONObject(capsJson).put("codec", codec)
+            val enc = ScreenCaptureEncoder(this, mp, caps)
+            enc.start()
+            if (!running || projection !== mp) {
+                enc.stop()
+                return
+            }
+            encoder = enc
+            requestedCodec = codec
+            Log.d("Taily", "encoder restarted with codec $codec (actual ${enc.codecName})")
+            notificationManager().notify(
+                NOTIF_ID,
+                buildNotification("Streaming ${enc.codecName.uppercase()} ${enc.width}x${enc.height}")
+            )
+        }
     }
 
     private fun stopCapture() {
-        if (running) {
-            running = false
-            runCatching { TailyHost.nativeStop() }
-        }
-        encoder?.stop()
-        encoder = null
-        val mp = projection
-        projection = null
-        if (mp != null) {
-            runCatching { mp.unregisterCallback(projectionCallback) }
-            runCatching { mp.stop() }
+        codecSyncHandler.removeCallbacks(codecSyncTicker)
+        synchronized(encoderLock) {
+            if (running) {
+                running = false
+                runCatching { TailyHost.nativeStop() }
+            }
+            encoder?.stop()
+            encoder = null
+            val mp = projection
+            projection = null
+            if (mp != null) {
+                runCatching { mp.unregisterCallback(projectionCallback) }
+                runCatching { mp.stop() }
+            }
         }
     }
 

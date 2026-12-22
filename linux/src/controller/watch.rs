@@ -88,6 +88,114 @@ pub fn controller_caps(codec: Codec, fps: u32) -> SessionCaps {
     }
 }
 
+/// Video codecs advertised in an SDP document's `m=video` rtpmap lines.
+pub fn sdp_video_codecs(sdp: &str) -> Vec<Codec> {
+    let mut found = Vec::new();
+    let mut in_video = false;
+    for line in sdp.lines() {
+        let line = line.trim();
+        if line.starts_with("m=") {
+            in_video = line.starts_with("m=video ");
+            continue;
+        }
+        if !in_video {
+            continue;
+        }
+        let Some(rest) = line.strip_prefix("a=rtpmap:") else {
+            continue;
+        };
+        let mut parts = rest.split_whitespace();
+        let _pt = parts.next();
+        let Some(name) = parts.next().and_then(|c| c.split('/').next()) else {
+            continue;
+        };
+        let codec = match name.to_ascii_uppercase().as_str() {
+            "H264" => Codec::H264,
+            "H265" | "HEVC" => Codec::H265,
+            _ => continue,
+        };
+        if !found.contains(&codec) {
+            found.push(codec);
+        }
+    }
+    found
+}
+
+fn codec_label(codec: Codec) -> &'static str {
+    match codec {
+        Codec::H264 => "H264",
+        Codec::H265 => "H265",
+    }
+}
+
+fn codec_cli(codec: Codec) -> &'static str {
+    match codec {
+        Codec::H264 => "h264",
+        Codec::H265 => "h265",
+    }
+}
+
+/// Guard against black-screen decode failures: if the host answer SDP
+/// advertises a video codec set without the requested one, fail with a clear
+/// hint instead of feeding the wrong bitstream to the decoder.
+pub fn check_answer_codec(requested: Codec, answer_sdp: &str) -> Result<(), String> {
+    let offered = sdp_video_codecs(answer_sdp);
+    if offered.is_empty() || offered.contains(&requested) {
+        return Ok(());
+    }
+    let names = offered
+        .iter()
+        .map(|c| codec_label(*c))
+        .collect::<Vec<_>>()
+        .join("/");
+    if offered.contains(&Codec::H265) {
+        return Err(format!(
+            "host answer advertises {names}; requested {} — host streams H265; pass --codec h265",
+            codec_label(requested)
+        ));
+    }
+    if offered.contains(&Codec::H264) {
+        return Err(format!(
+            "host answer advertises {names}; requested {} — host streams H264; pass --codec h264",
+            codec_label(requested)
+        ));
+    }
+    Err(format!(
+        "host answer advertises {names}; requested {} is not offered",
+        codec_label(requested)
+    ))
+}
+
+/// Guard using the host `/api/status` JSON (helps older hosts that answer with
+/// an SDP codec list but stream their own configured codec). Prefers
+/// `negotiatedCodec`, else falls back to `codec`.
+pub fn check_status_codec(requested: Codec, status_json: &str) -> Result<(), String> {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(status_json) else {
+        return Ok(());
+    };
+    let host_codec = value
+        .get("negotiatedCodec")
+        .and_then(|v| v.as_str())
+        .or_else(|| value.get("codec").and_then(|v| v.as_str()));
+    let Some(host_codec) = host_codec else {
+        return Ok(());
+    };
+    let reported = match host_codec.to_ascii_lowercase().as_str() {
+        "h264" => Codec::H264,
+        "h265" | "hevc" => Codec::H265,
+        _ => return Ok(()),
+    };
+    if reported == requested {
+        return Ok(());
+    }
+    Err(format!(
+        "host streams {} (/api/status codec={host_codec}); requested {} — pass --codec {}",
+        codec_label(reported),
+        codec_label(requested),
+        codec_cli(reported)
+    ))
+}
+
 /// Headless output path: `/tmp/taily-view-{n}.ppm`.
 fn ppm_path(n: u32) -> PathBuf {
     std::env::temp_dir().join(format!("taily-view-{n}.ppm"))
@@ -123,6 +231,12 @@ fn run_watch(watch: WatchArgs) -> Result<(), String> {
         .map_err(|e| format!("connect {}: {e}", watch.url))?;
     if let Some(id) = sig.session_id() {
         eprintln!("taily: session {id} established");
+    }
+    if let Some(answer) = ctrl.remote_sdp() {
+        check_answer_codec(watch.codec, answer)?;
+    }
+    if let Ok(status) = sig.status_json() {
+        check_status_codec(watch.codec, &status)?;
     }
 
     let (decoded_tx, decoded_rx) = mpsc::sync_channel::<Frame>(4);
@@ -272,5 +386,52 @@ fn session_loop(
             eprintln!("taily: session udp: {e}");
             break;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ANSWER_H264: &str = "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=rtpmap:96 H264/90000\r\n";
+    const ANSWER_H265: &str = "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 102\r\na=rtpmap:102 H265/90000\r\n";
+    const ANSWER_BOTH: &str = "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96 102\r\na=rtpmap:96 H264/90000\r\na=rtpmap:102 H265/90000\r\n";
+
+    #[test]
+    fn answer_guard_accepts_matching_codec() {
+        assert!(check_answer_codec(Codec::H264, ANSWER_H264).is_ok());
+        assert!(check_answer_codec(Codec::H265, ANSWER_H265).is_ok());
+        assert!(check_answer_codec(Codec::H264, ANSWER_BOTH).is_ok());
+    }
+
+    #[test]
+    fn answer_guard_rejects_h265_host_for_h264_request() {
+        let err = check_answer_codec(Codec::H264, ANSWER_H265).unwrap_err();
+        assert!(err.contains("H265"), "error must name H265: {err}");
+        assert!(err.contains("--codec h265"), "error must suggest flag: {err}");
+    }
+
+    #[test]
+    fn answer_guard_rejects_h264_host_for_h265_request() {
+        let err = check_answer_codec(Codec::H265, ANSWER_H264).unwrap_err();
+        assert!(err.contains("H264"), "error must name H264: {err}");
+        assert!(err.contains("--codec h264"), "error must suggest flag: {err}");
+    }
+
+    #[test]
+    fn status_guard_flags_old_host_configured_hevc() {
+        let status = r#"{"ok":true,"codec":"h265"}"#;
+        let err = check_status_codec(Codec::H264, status).unwrap_err();
+        assert!(err.contains("H265") && err.contains("--codec h265"), "{err}");
+        assert!(check_status_codec(Codec::H265, status).is_ok());
+    }
+
+    #[test]
+    fn status_guard_prefers_negotiated_codec_over_config() {
+        let status = r#"{"ok":true,"codec":"h265","negotiatedCodec":"h264"}"#;
+        assert!(check_status_codec(Codec::H264, status).is_ok());
+        assert!(check_status_codec(Codec::H265, status).is_err());
+        // Missing/invalid JSON never blocks watch.
+        assert!(check_status_codec(Codec::H264, "not json").is_ok());
     }
 }

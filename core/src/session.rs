@@ -20,7 +20,7 @@
 
 use std::collections::HashMap;
 use std::io::ErrorKind;
-use std::net::{IpAddr, SocketAddr, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -31,7 +31,7 @@ use str0m::net::{Protocol, Receive};
 use str0m::{Candidate, Event, Input, Output, Rtc};
 use thiserror::Error;
 
-use crate::handshake::SessionCaps;
+use crate::handshake::{Codec, SessionCaps};
 use crate::input::{HostEvent, InputEvent};
 use crate::media::TrackKind;
 use crate::signaling::{SignalingError, SignalingTransport};
@@ -70,6 +70,26 @@ fn media_kind_for(track: TrackKind) -> MediaKind {
     }
 }
 
+/// str0m config restricted to the codecs declared by `caps`: the single
+/// negotiated video codec (`h264` or `h265`) and, when enabled, Opus audio.
+/// Without this str0m advertises every default codec (VP8/VP9/AV1/H264/H265),
+/// so the answer would not match the codec the caller actually encodes/decodes.
+fn rtc_for(caps: &SessionCaps) -> Rtc {
+    let mut config = Rtc::builder();
+    {
+        let codecs = config.codec_config();
+        codecs.clear();
+        if caps.audio {
+            codecs.enable_opus(true, false);
+        }
+        match caps.codec.codec {
+            Codec::H264 => codecs.enable_h264(true),
+            Codec::H265 => codecs.enable_h265(true),
+        }
+    }
+    config.build(Instant::now())
+}
+
 fn input_channel_config() -> ChannelConfig {
     ChannelConfig {
         label: INPUT_CHANNEL.to_string(),
@@ -103,10 +123,48 @@ pub struct MediaSample {
     pub keyframe: bool,
 }
 
+/// Local interface IP the kernel would use to reach `peer` (route lookup only,
+/// no packet sent).
+fn local_ip_toward(peer: IpAddr) -> Option<IpAddr> {
+    let bind: SocketAddr = if peer.is_ipv4() {
+        SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 0)
+    } else {
+        SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), 0)
+    };
+    let probe = UdpSocket::bind(bind).ok()?;
+    probe.connect(SocketAddr::new(peer, 9)).ok()?;
+    let ip = probe.local_addr().ok()?.ip();
+    (!ip.is_unspecified()).then_some(ip)
+}
+
+/// Fallback when no peer hint is available: IP used for the default route.
+fn default_route_ip() -> Option<IpAddr> {
+    local_ip_toward(IpAddr::V4(Ipv4Addr::new(8, 8, 8, 8)))
+}
+
+/// First `a=candidate:` IP in an SDP document (the remote peer's address).
+fn first_candidate_ip(sdp: &str) -> Option<IpAddr> {
+    for line in sdp.lines() {
+        let Some(rest) = line.trim().strip_prefix("a=candidate:") else {
+            continue;
+        };
+        // foundation component transport priority ip port typ ...
+        let ip = rest.split_whitespace().nth(4)?;
+        if let Ok(ip) = ip.parse::<IpAddr>() {
+            return Some(ip);
+        }
+    }
+    None
+}
+
 struct Inner {
     rtc: Rtc,
     socket: UdpSocket,
+    /// Local candidate address used as the receive destination for ICE. With a
+    /// wildcard (`0.0.0.0`) bind this differs from `socket.local_addr()`.
+    candidate_addr: SocketAddr,
     caps: SessionCaps,
+    remote_sdp: Option<String>,
     channels: HashMap<String, ChannelId>,
     input_channel: Option<ChannelId>,
     mouse_channel: Option<ChannelId>,
@@ -119,17 +177,34 @@ struct Inner {
 }
 
 impl Inner {
-    fn new(caps: SessionCaps, bind: Option<IpAddr>) -> Result<Self, SessionError> {
-        let socket = match bind {
-            Some(ip) => UdpSocket::bind((ip, 0)).or_else(|_| UdpSocket::bind("127.0.0.1:0"))?,
-            None => UdpSocket::bind("127.0.0.1:0")?,
+    /// `bind = None` binds `0.0.0.0:0` (INADDR_ANY, routable on any interface).
+    /// `peer_hint` is the remote peer IP used to pick a reachable local IP for
+    /// the ICE host candidate, since str0m rejects an unspecified candidate.
+    fn new(
+        caps: SessionCaps,
+        bind: Option<IpAddr>,
+        peer_hint: Option<IpAddr>,
+    ) -> Result<Self, SessionError> {
+        let socket_ip = bind.unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
+        let socket =
+            UdpSocket::bind((socket_ip, 0)).or_else(|_| UdpSocket::bind("127.0.0.1:0"))?;
+        let socket_addr = socket.local_addr()?;
+        let candidate_ip = if !socket_addr.ip().is_unspecified() {
+            socket_addr.ip()
+        } else {
+            peer_hint
+                .and_then(local_ip_toward)
+                .or_else(default_route_ip)
+                .unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST))
         };
-        let local_addr = socket.local_addr()?;
-        let rtc = Rtc::builder().build(Instant::now());
+        let local_addr = SocketAddr::new(candidate_ip, socket_addr.port());
+        let rtc = rtc_for(&caps);
         let mut inner = Self {
             rtc,
             socket,
+            candidate_addr: local_addr,
             caps,
+            remote_sdp: None,
             channels: HashMap::new(),
             input_channel: None,
             mouse_channel: None,
@@ -250,7 +325,7 @@ impl Inner {
         let mut buf = [0u8; 2000];
         match self.socket.recv_from(&mut buf) {
             Ok((n, source)) => {
-                let destination = self.socket.local_addr()?;
+                let destination = self.candidate_addr;
                 let receive = Receive::new(Protocol::Udp, source, destination, &buf[..n])
                     .map_err(|e| SessionError::Datagram(e.to_string()))?;
                 self.rtc
@@ -300,7 +375,22 @@ impl TailySession {
         caps: &SessionCaps,
         transport: &mut T,
     ) -> Result<Controller, SessionError> {
-        let mut inner = Inner::new(caps.clone(), None)?;
+        Self::connect_as_controller_on(caps, transport, None)
+    }
+
+    /// Controller side, binding the UDP socket to `bind` (`None` = `0.0.0.0:0`,
+    /// routable on any interface).
+    pub fn connect_as_controller_on<T: SignalingTransport>(
+        caps: &SessionCaps,
+        transport: &mut T,
+        bind: Option<IpAddr>,
+    ) -> Result<Controller, SessionError> {
+        let hint = if bind.is_none() {
+            transport.remote_ip()
+        } else {
+            None
+        };
+        let mut inner = Inner::new(caps.clone(), bind, hint)?;
 
         let (offer, pending) = {
             let mut api = inner.rtc.sdp_api();
@@ -317,6 +407,7 @@ impl TailySession {
         inner.drain()?;
 
         let answer_sdp = transport.exchange(&offer.to_sdp_string())?;
+        inner.remote_sdp = Some(answer_sdp.clone());
         let answer = SdpAnswer::from_sdp_string(&answer_sdp)
             .map_err(|e| SessionError::Sdp(e.to_string()))?;
         inner.rtc.sdp_api().accept_answer(pending, answer)?;
@@ -334,14 +425,19 @@ impl TailySession {
         Self::accept_as_host_on(caps, offer_sdp, None)
     }
 
-    /// Host side, binding the UDP socket to `local_ip` (the interface the
-    /// controller will reach). Falls back to loopback if the bind fails.
+    /// Host side, binding the UDP socket to `local_ip` (`None` = `0.0.0.0:0`,
+    /// routable on any interface). Falls back to loopback if the bind fails.
     pub fn accept_as_host_on(
         caps: &SessionCaps,
         offer_sdp: &str,
         local_ip: Option<IpAddr>,
     ) -> Result<(Host, String), SessionError> {
-        let mut inner = Inner::new(caps.clone(), local_ip)?;
+        let hint = if local_ip.is_none() {
+            first_candidate_ip(offer_sdp)
+        } else {
+            None
+        };
+        let mut inner = Inner::new(caps.clone(), local_ip, hint)?;
         let offer = SdpOffer::from_sdp_string(offer_sdp)
             .map_err(|e| SessionError::Sdp(e.to_string()))?;
         let answer = inner.rtc.sdp_api().accept_offer(offer)?;
@@ -436,6 +532,12 @@ impl Controller {
             let channel = self.inner.input_channel;
             self.inner.write_channel(channel, INPUT_CHANNEL, &frame)
         }
+    }
+
+    /// Remote SDP document received for this session (the host answer for a
+    /// controller), when exchanged via a [`SignalingTransport`].
+    pub fn remote_sdp(&self) -> Option<&str> {
+        self.inner.remote_sdp.as_deref()
     }
 
     /// Register a callback invoked for each decoded [`HostEvent`] received on

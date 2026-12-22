@@ -22,7 +22,7 @@ import java.nio.ByteOrder
 
 /**
  * MediaProjection → VirtualDisplay/ImageReader (RGBA_8888) → MediaCodec
- * HEVC (H.264 fallback, hardware preferred) → Annex-B NALs → `TailyHost.nativePushEncoded`.
+ * H.264 default (HEVC opt-in, hardware preferred) → Annex-B NALs → `TailyHost.nativePushEncoded`.
  *
  * All encoding stays Kotlin-side; Rust never re-encodes.
  */
@@ -59,7 +59,7 @@ class ScreenCaptureEncoder(
         height = metrics.heightPixels
         val fps = caps.optInt("maxFps", 30).coerceAtLeast(1)
         val bitrate = caps.optInt("maxBitrateMbps", 10).coerceAtLeast(1) * 1_000_000
-        val preferHevc = caps.optString("codec", "h265").lowercase().let { it == "h265" || it == "hevc" }
+        val preferHevc = caps.optString("codec", "h264").lowercase().let { it == "h265" || it == "hevc" }
 
         startCodec(preferHevc, fps, bitrate)
 

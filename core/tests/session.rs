@@ -1,3 +1,4 @@
+use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -11,6 +12,10 @@ use taily_core::session::{
     Controller, Host, SessionError, TailySession, INPUT_CHANNEL, MOUSE_CHANNEL,
 };
 use taily_core::signaling::{InProcessSignaling, SignalingTransport};
+
+fn loopback() -> Option<IpAddr> {
+    Some(IpAddr::V4(std::net::Ipv4Addr::LOCALHOST))
+}
 
 fn caps(audio: bool) -> SessionCaps {
     SessionCaps {
@@ -61,7 +66,8 @@ fn in_process_mouse_move_roundtrip() {
     let ctrl_done = done.clone();
     let ctrl_thread = thread::spawn(move || -> Controller {
         let mut ctrl =
-            TailySession::connect_as_controller(&ctrl_caps, &mut ctrl_sig).expect("connect");
+            TailySession::connect_as_controller_on(&ctrl_caps, &mut ctrl_sig, loopback())
+                .expect("connect");
         let deadline = Instant::now() + Duration::from_secs(15);
         let mut sent = false;
         while Instant::now() < deadline && !ctrl_done.load(Ordering::SeqCst) {
@@ -87,7 +93,8 @@ fn in_process_mouse_move_roundtrip() {
     assert!(offer.contains("m=video"), "offer must have video m-line");
     assert!(offer.contains("m=audio"), "offer must have audio m-line");
     let (mut host, answer) =
-        TailySession::accept_as_host(&session_caps, &offer).expect("accept offer");
+        TailySession::accept_as_host_on(&session_caps, &offer, loopback())
+            .expect("accept offer");
     assert!(answer.contains("m=video"), "answer must have video m-line");
     host_sig.send(&answer).expect("send answer");
 
@@ -146,7 +153,8 @@ fn in_process_host_event_roundtrip() {
     let ctrl_done = done.clone();
     let ctrl_thread = thread::spawn(move || -> Controller {
         let mut ctrl =
-            TailySession::connect_as_controller(&ctrl_caps, &mut ctrl_sig).expect("connect");
+            TailySession::connect_as_controller_on(&ctrl_caps, &mut ctrl_sig, loopback())
+                .expect("connect");
         let received = ctrl_received.clone();
         let done = ctrl_done.clone();
         ctrl.on_host_event(move |ev| {
@@ -163,7 +171,8 @@ fn in_process_host_event_roundtrip() {
     let offer = host_sig.recv().expect("offer");
     assert!(!offer.contains("m=audio"), "audio disabled: no audio m-line");
     let (mut host, answer) =
-        TailySession::accept_as_host(&session_caps, &offer).expect("accept offer");
+        TailySession::accept_as_host_on(&session_caps, &offer, loopback())
+            .expect("accept offer");
     host_sig.send(&answer).expect("send answer");
 
     let host_done = done.clone();
@@ -209,4 +218,42 @@ fn in_process_exchange_via_trait() {
     let reply = a.exchange("ping").expect("exchange");
     assert_eq!(reply, "pong");
     assert_eq!(t.join().unwrap(), "ping");
+}
+
+#[test]
+fn default_bind_is_unspecified_all_interfaces() {
+    let session_caps = caps(false);
+    // Host default bind: socket bound to 0.0.0.0.
+    let (host_sig, mut ctrl_sig) = InProcessSignaling::pair();
+    let ctrl_caps = session_caps.clone();
+    let ctrl_thread = thread::spawn(move || {
+        TailySession::connect_as_controller_on(&ctrl_caps, &mut ctrl_sig, loopback())
+            .expect("connect")
+    });
+    let offer = host_sig.recv().expect("offer");
+    let (host, answer) = TailySession::accept_as_host(&session_caps, &offer).expect("accept offer");
+    assert_eq!(
+        host.local_addr().expect("host local addr").ip(),
+        IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED),
+        "host default bind must be 0.0.0.0"
+    );
+    host_sig.send(&answer).expect("send answer");
+    let _ctrl = ctrl_thread.join().expect("controller thread");
+
+    // Controller default bind: socket bound to 0.0.0.0.
+    let (host_sig, mut ctrl_sig) = InProcessSignaling::pair();
+    let ctrl_caps = caps(false);
+    let ctrl_thread = thread::spawn(move || {
+        TailySession::connect_as_controller(&ctrl_caps, &mut ctrl_sig).expect("connect")
+    });
+    let offer = host_sig.recv().expect("offer");
+    let (_host, answer) =
+        TailySession::accept_as_host_on(&session_caps, &offer, loopback()).expect("accept offer");
+    host_sig.send(&answer).expect("send answer");
+    let ctrl = ctrl_thread.join().expect("controller thread");
+    assert_eq!(
+        ctrl.local_addr().expect("controller local addr").ip(),
+        IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED),
+        "controller default bind must be 0.0.0.0"
+    );
 }

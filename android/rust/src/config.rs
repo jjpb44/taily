@@ -106,8 +106,7 @@ impl HostConfig {
 /// An explicit `localIp` (from Kotlin caps JSON) wins if it is a concrete
 /// IPv4 (loopback allowed, so tests/callers can force the loopback path).
 /// Otherwise scan the machine's interfaces: first non-loopback, non-link-local
-/// IPv4 wins, else a link-local one, else `None` (keep loopback default —
-/// emulator / isolated CI).
+/// IPv4 wins, else a link-local one, else `None` (any-interface bind — emulator / isolated CI).
 pub fn select_bind_ip(
     explicit: Option<&str>,
     interfaces: impl IntoIterator<Item = Ipv4Addr>,
@@ -223,7 +222,7 @@ mod tests {
             select_bind_ip(None, [Ipv4Addr::new(127, 0, 0, 1), Ipv4Addr::new(169, 254, 1, 2)]),
             Some(IpAddr::V4(Ipv4Addr::new(169, 254, 1, 2)))
         );
-        // Loopback only (emulator/test) → None keeps loopback default.
+        // Loopback only (emulator/test) → None keeps the any-interface default.
         assert_eq!(select_bind_ip(None, [Ipv4Addr::new(127, 0, 0, 1)]), None);
     }
 

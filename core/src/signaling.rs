@@ -14,7 +14,7 @@
 //! in front and give the `http://` URL instead.
 
 use std::io::{Read, Write};
-use std::net::TcpStream;
+use std::net::{IpAddr, TcpStream, ToSocketAddrs};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
@@ -44,6 +44,12 @@ pub enum SignalingError {
 /// host-side transport may be used symmetrically.
 pub trait SignalingTransport {
     fn exchange(&mut self, local_sdp: &str) -> Result<String, SignalingError>;
+
+    /// Best-effort IP of the remote signaling peer, used to choose a reachable
+    /// local ICE candidate. `None` lets the session fall back to route probing.
+    fn remote_ip(&self) -> Option<IpAddr> {
+        None
+    }
 }
 
 /// Client-side HTTP signaling compatible with upstream TailRemote.
@@ -132,6 +138,37 @@ impl HttpSignaling {
     pub fn session_id(&self) -> Option<&str> {
         self.session_id.as_deref()
     }
+
+    /// `GET <base>/api/status` body (plain HTTP). Best-effort diagnostics.
+    pub fn status_json(&self) -> Result<String, SignalingError> {
+        let path = match self.endpoint.path.strip_suffix("/api/offer") {
+            Some(base) => format!("{base}/api/status"),
+            None => "/api/status".to_string(),
+        };
+        let mut stream = TcpStream::connect((self.endpoint.connect_host.as_str(), self.endpoint.port))
+            .map_err(|e| SignalingError::Http(e.to_string()))?;
+        let timeout = Some(Duration::from_secs(5));
+        stream
+            .set_read_timeout(timeout)
+            .map_err(|e| SignalingError::Http(e.to_string()))?;
+        stream
+            .set_write_timeout(timeout)
+            .map_err(|e| SignalingError::Http(e.to_string()))?;
+        let head = format!(
+            "GET {path} HTTP/1.1\r\nHost: {}\r\nAccept: application/json\r\nConnection: close\r\n\r\n",
+            self.endpoint.host_header
+        );
+        stream
+            .write_all(head.as_bytes())
+            .map_err(|e| SignalingError::Http(e.to_string()))?;
+        let (status, bytes) = read_response(&mut stream)?;
+        if !(200..300).contains(&status) {
+            return Err(SignalingError::Response(format!(
+                "status endpoint returned HTTP {status}"
+            )));
+        }
+        String::from_utf8(bytes).map_err(|e| SignalingError::Response(e.to_string()))
+    }
 }
 
 #[derive(Serialize)]
@@ -212,6 +249,17 @@ fn read_response(stream: &mut TcpStream) -> Result<(u16, Vec<u8>), SignalingErro
 }
 
 impl SignalingTransport for HttpSignaling {
+    fn remote_ip(&self) -> Option<IpAddr> {
+        if let Ok(ip) = self.endpoint.connect_host.parse::<IpAddr>() {
+            return Some(ip);
+        }
+        (self.endpoint.connect_host.as_str(), self.endpoint.port)
+            .to_socket_addrs()
+            .ok()?
+            .next()
+            .map(|a| a.ip())
+    }
+
     fn exchange(&mut self, local_sdp: &str) -> Result<String, SignalingError> {
         let body = serde_json::to_vec(&OfferRequest { sdp: local_sdp })
             .map_err(|e| SignalingError::Http(e.to_string()))?;

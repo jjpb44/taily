@@ -73,7 +73,8 @@ impl HostPeer {
         let counter = Arc::new(AtomicU64::new(1));
         let offer_handler: OfferHandler = Arc::new(move |sdp: &str| -> Result<OfferReply, String> {
             let (host, answer) =
-                TailySession::accept_as_host(&caps, sdp).map_err(|e| e.to_string())?;
+                TailySession::accept_as_host_on(&caps, sdp, Some("127.0.0.1".parse().unwrap()))
+                .map_err(|e| e.to_string())?;
             tx.send(host).map_err(|_| "host receiver gone".to_string())?;
             let id = counter.fetch_add(1, Ordering::SeqCst);
             Ok(OfferReply {
@@ -102,7 +103,7 @@ impl HostPeer {
 fn roundtrip(host_peer: &HostPeer, mouse: (u16, u16)) -> String {
     let url = format!("http://{}", host_peer.addr);
     let mut sig = HttpSignaling::new(&url).expect("http signaling");
-    let mut ctrl = TailySession::connect_as_controller(&caps_controller(), &mut sig)
+    let mut ctrl = TailySession::connect_as_controller_on(&caps_controller(), &mut sig, Some("127.0.0.1".parse().unwrap()))
         .expect("controller connect");
     let session_id = sig.session_id().unwrap_or_default().to_string();
 

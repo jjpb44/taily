@@ -9,11 +9,60 @@ use std::time::{Duration, Instant};
 
 use taily_core::str0m::media::MediaTime;
 
-use taily_core::handshake::SessionCaps;
+use taily_core::handshake::{Codec, SessionCaps};
 use taily_core::input::InputEvent;
 use taily_core::session::{Host, TailySession, INPUT_CHANNEL};
 
 use crate::config::HostConfig;
+
+/// Video codecs detected in a controller offer SDP (`m=video` rtpmap lines).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct OfferedCodecs {
+    pub h264: bool,
+    pub h265: bool,
+}
+
+/// Extract offered video codecs from an SDP offer (simple line parser, scoped
+/// to the `m=video` section; RTX lines and other codecs are ignored).
+pub fn offered_video_codecs(sdp: &str) -> OfferedCodecs {
+    let mut offered = OfferedCodecs::default();
+    let mut in_video = false;
+    for line in sdp.lines() {
+        let line = line.trim();
+        if line.starts_with("m=") {
+            in_video = line.starts_with("m=video ");
+            continue;
+        }
+        if !in_video {
+            continue;
+        }
+        let Some(rest) = line.strip_prefix("a=rtpmap:") else {
+            continue;
+        };
+        let mut parts = rest.split_whitespace();
+        let _pt = parts.next();
+        let Some(name) = parts.next().and_then(|c| c.split('/').next()) else {
+            continue;
+        };
+        match name.to_ascii_uppercase().as_str() {
+            "H264" => offered.h264 = true,
+            "H265" | "HEVC" => offered.h265 = true,
+            _ => {}
+        }
+    }
+    offered
+}
+
+/// Pick the session video codec: phone-configured H265 wins when the offer
+/// also has H265; otherwise any offered H264 is used; otherwise fall back to
+/// the phone configuration (answer as-is; downstream may fail).
+pub fn negotiate_codec(configured: Codec, offered: OfferedCodecs) -> Codec {
+    match configured {
+        Codec::H265 if offered.h265 => Codec::H265,
+        _ if offered.h264 => Codec::H264,
+        _ => configured,
+    }
+}
 
 /// Sink for decoded controller input events.
 ///
@@ -30,7 +79,7 @@ struct SessionSlot {
 
 pub struct Engine {
     caps: SessionCaps,
-    /// UDP bind IP for new host sessions; `None` keeps the loopback default.
+    /// UDP bind IP for new host sessions; `None` binds `0.0.0.0` (any interface).
     bind_ip: Option<IpAddr>,
     sink: Arc<dyn InputCallback>,
     sessions: Vec<SessionSlot>,
@@ -39,6 +88,7 @@ pub struct Engine {
     raw_frames: u64,
     encoded_frames: u64,
     keyframe_requested: bool,
+    negotiated_codec: Option<Codec>,
 }
 
 impl Engine {
@@ -62,6 +112,7 @@ impl Engine {
             raw_frames: 0,
             encoded_frames: 0,
             keyframe_requested: false,
+            negotiated_codec: None,
         }
     }
 
@@ -69,7 +120,7 @@ impl Engine {
         Self::new_with_bind_ip(config.to_session_caps(), config.bind_ip(), sink)
     }
 
-    /// UDP IP new host sessions bind to (`None` = loopback default).
+    /// UDP IP new host sessions bind to (`None` = `0.0.0.0`, any interface).
     pub fn bind_ip(&self) -> Option<IpAddr> {
         self.bind_ip
     }
@@ -79,13 +130,35 @@ impl Engine {
     }
 
     /// Accept a controller SDP offer and return the answer SDP.
+    ///
+    /// The negotiated video codec is offer-driven: phone-configured H265 when
+    /// the offer has H265, else offered H264, else the phone config fallback.
+    /// The answer SDP is built from per-session caps holding that codec, so it
+    /// advertises only the codec the controller can decode.
     pub fn accept_offer(&mut self, offer_sdp: &str) -> Result<String, String> {
-        let (mut host, answer) = TailySession::accept_as_host_on(&self.caps, offer_sdp, self.bind_ip)
-            .map_err(|e| e.to_string())?;
+        let offered = offered_video_codecs(offer_sdp);
+        let negotiated = negotiate_codec(self.caps.codec.codec, offered);
+        let mut session_caps = self.caps.clone();
+        session_caps.codec.codec = negotiated;
+        session_caps.codec.packetization_mode = if negotiated == Codec::H264 { Some(1) } else { None };
+        let (mut host, answer) =
+            TailySession::accept_as_host_on(&session_caps, offer_sdp, self.bind_ip)
+                .map_err(|e| e.to_string())?;
         let sink = self.sink.clone();
         host.on_input_event(move |ev| sink.on_input(&ev));
+        self.negotiated_codec = Some(negotiated);
         self.sessions.push(SessionSlot { host, rtp_ts: 0 });
         Ok(answer)
+    }
+
+    /// Video codec negotiated with the most recent controller offer, if any.
+    pub fn negotiated_codec(&self) -> Option<Codec> {
+        self.negotiated_codec
+    }
+
+    /// `"h264"` / `"h265"` for the negotiated codec, or `None` before any offer.
+    pub fn negotiated_codec_name(&self) -> Option<&'static str> {
+        self.negotiated_codec.map(codec_name)
     }
 
     pub fn next_session_id(&mut self) -> u64 {
@@ -191,5 +264,12 @@ impl Engine {
 
     pub fn clear(&mut self) {
         self.sessions.clear();
+    }
+}
+
+fn codec_name(codec: Codec) -> &'static str {
+    match codec {
+        Codec::H264 => "h264",
+        Codec::H265 => "h265",
     }
 }

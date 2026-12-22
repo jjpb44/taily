@@ -84,7 +84,8 @@ fn controller_receives_video_and_sends_mouse_move_to_host() {
     let host_caps = caps_host();
     let offer_handler: OfferHandler = Arc::new(move |sdp: &str| -> Result<OfferReply, String> {
         let (host, answer) =
-            TailySession::accept_as_host(&host_caps, sdp).map_err(|e| e.to_string())?;
+            TailySession::accept_as_host_on(&host_caps, sdp, Some("127.0.0.1".parse().unwrap()))
+                .map_err(|e| e.to_string())?;
         host_tx.send(host).map_err(|_| "host loop gone".to_string())?;
         Ok(OfferReply {
             session_id: "e2e-1".into(),
@@ -181,7 +182,7 @@ fn controller_receives_video_and_sends_mouse_move_to_host() {
     let ctrl_caps = caps_controller();
     let mut sig = HttpSignaling::new(&url).expect("http signaling");
     let mut ctrl =
-        TailySession::connect_as_controller(&ctrl_caps, &mut sig).expect("controller connect");
+        TailySession::connect_as_controller_on(&ctrl_caps, &mut sig, Some("127.0.0.1".parse().unwrap())).expect("controller connect");
     let (sample_tx, sample_rx) = mpsc::channel::<MediaSample>();
     ctrl.on_media_data(move |sample| {
         let _ = sample_tx.send(sample);

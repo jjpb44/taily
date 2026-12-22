@@ -25,7 +25,7 @@ object HostControl {
         val caps = JSONObject()
             .put("port", port)
             .put("token", token)
-            .put("codec", "h265") // HEVC preferred, H.264 fallback chosen by encoder
+            .put("codec", "h264") // H.264 default (widest interop); HEVC still configurable
             .put("maxFps", 30)
             .put("maxBitrateMbps", 10)
             .put("audio", false)
