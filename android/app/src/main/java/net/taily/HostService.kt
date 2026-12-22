@@ -14,6 +14,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.util.Log
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -111,10 +113,19 @@ class HostService : Service() {
         // Wi-Fi/LAN IPv4 the controller must reach (so the ICE candidate is not
         // loopback). Rust also auto-detects; this is the authoritative hint.
         val caps = JSONObject(capsJson).put("codec", enc.codecName)
-        val localIp = HostControl.localIpv4()
+        val localIps = HostControl.localIpv4s()
+        val localIp = localIps.firstOrNull() ?: "0.0.0.0"
         if (localIp != "0.0.0.0") caps.put("localIp", localIp)
+        if (localIps.isNotEmpty()) caps.put("localIps", JSONArray(localIps))
+        Log.d("Taily", "detected localIps=$localIps localIp=$localIp")
+        Log.d("Taily", "caps=${caps}")
         val rc = TailyHost.nativeStart(caps.toString())
         if (rc != 0) throw IllegalStateException("TailyHost.nativeStart failed ($rc)")
+        try {
+            Log.d("Taily", "nativeStart ok status=${TailyHost.nativeStatus()}")
+        } catch (e: Throwable) {
+            Log.d("Taily", "nativeStatus failed: ${e.message}")
+        }
         running = true
         lastError = null
         notificationManager().notify(

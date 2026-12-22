@@ -16,5 +16,6 @@ pub mod runtime;
 pub mod jni_bridge;
 
 pub use config::HostConfig;
+pub use config::TAILY_VERSION;
 pub use engine::{Engine, InputCallback};
 pub use runtime::HostRuntime;

@@ -242,6 +242,7 @@ fn runtime_http_offer_streams_frames_to_loopback_controller() {
         max_bitrate_mbps: 10,
         audio: false,
         local_ip: Some("127.0.0.1".into()),
+        local_ips: None,
     };
     let runtime = HostRuntime::start(config, sink).expect("start runtime");
     let url = format!("http://{}", runtime.local_addr());
@@ -287,7 +288,26 @@ fn runtime_http_offer_streams_frames_to_loopback_controller() {
 
     let status: serde_json::Value = serde_json::from_str(&runtime.status_json()).unwrap();
     assert_eq!(status["ok"], serde_json::json!(true));
+    assert_eq!(status["version"], serde_json::json!(taily_android::TAILY_VERSION));
+    assert_eq!(status["bindIp"], serde_json::json!("127.0.0.1"));
+    assert!(status["ifaces"].is_array(), "ifaces must be an array: {status}");
     assert!(status["encodedFrames"].as_u64().unwrap() >= 2);
+    // HTTP /api/status carries the same diagnostics (version/bindIp/ifaces).
+    let http_status: serde_json::Value = {
+        use std::io::{Read, Write};
+        let mut s = std::net::TcpStream::connect(runtime.local_addr()).expect("connect status");
+        s.write_all(b"GET /api/status HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+            .expect("write status");
+        let mut raw = String::new();
+        s.read_to_string(&mut raw).expect("read status");
+        let body = raw.split("\r\n\r\n").nth(1).expect("http body");
+        serde_json::from_str(body).expect("status json")
+    };
+    assert_eq!(http_status["ok"], serde_json::json!(true));
+    assert_eq!(http_status["status"], serde_json::json!("ok"));
+    assert_eq!(http_status["version"], serde_json::json!(taily_android::TAILY_VERSION));
+    assert_eq!(http_status["bindIp"], serde_json::json!("127.0.0.1"));
+    assert!(http_status["ifaces"].is_array(), "http ifaces missing: {http_status}");
 
     let got = frames.lock().unwrap().clone();
     assert!(got.len() >= 2, "controller received {} frames", got.len());

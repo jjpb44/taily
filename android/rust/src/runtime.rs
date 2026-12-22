@@ -4,7 +4,7 @@
 //! controller offer via the shared `taily_core::http_server`, the returned
 //! `Host` lives in [`Engine`], and a background thread pumps UDP/str0m.
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use taily_core::http_server::{HttpServer, OfferHandler, OfferReply, ServerHandle, ServerState};
 
-use crate::config::HostConfig;
+use crate::config::{local_ipv4_ifaces, HostConfig, TAILY_VERSION};
 use crate::engine::{Engine, InputCallback};
 
 pub struct HostRuntime {
@@ -22,11 +22,15 @@ pub struct HostRuntime {
     join: Option<JoinHandle<()>>,
     server: Option<ServerHandle>,
     config: HostConfig,
+    bind_ip: Option<IpAddr>,
+    ifaces: Vec<String>,
 }
 
 impl HostRuntime {
     pub fn start(config: HostConfig, sink: Arc<dyn InputCallback>) -> Result<Self, String> {
         let engine = Arc::new(Mutex::new(Engine::from_config(&config, sink)));
+        let bind_ip = engine.lock().map(|e| e.bind_ip()).unwrap_or(None);
+        let ifaces = local_ipv4_ifaces();
 
         let offer_handler: OfferHandler = {
             let engine = engine.clone();
@@ -43,12 +47,49 @@ impl HostRuntime {
             })
         };
 
-        let state = Arc::new(ServerState::new(config.token.clone(), offer_handler));
+        let addr_cell: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
+        let addr_for_status = addr_cell.clone();
+        let state = Arc::new(
+            ServerState::new(config.token.clone(), offer_handler).with_status_extra({
+                let engine = engine.clone();
+                let codec = config.codec.clone();
+                let auth = !config.token.is_empty();
+                let bind_s = bind_ip.map(|ip| ip.to_string());
+                let ifaces_s = ifaces.clone();
+                move || {
+                    let (sessions, connected, raw, encoded) = match engine.lock() {
+                        Ok(e) => (
+                            e.session_count(),
+                            e.connected_sessions(),
+                            e.raw_frames(),
+                            e.encoded_frames(),
+                        ),
+                        Err(_) => (0, 0, 0, 0),
+                    };
+                    let addr_s = addr_for_status.lock().map(|s| s.clone()).unwrap_or_default();
+                    serde_json::json!({
+                        "version": TAILY_VERSION,
+                        "addr": addr_s,
+                        "bindIp": bind_s,
+                        "ifaces": ifaces_s,
+                        "sessions": sessions,
+                        "connected": connected,
+                        "rawFrames": raw,
+                        "encodedFrames": encoded,
+                        "codec": codec,
+                        "auth": auth,
+                    })
+                }
+            }),
+        );
         let listen = format!("{}:{}", config.bind, config.port);
         let server = HttpServer::bind(&listen, state).map_err(|e| format!("bind {listen}: {e}"))?;
         let addr = server
             .local_addr()
             .map_err(|e| format!("local_addr: {e}"))?;
+        if let Ok(mut a) = addr_cell.lock() {
+            *a = addr.to_string();
+        }
         let server_handle = server.spawn();
 
         let shutdown = Arc::new(AtomicBool::new(false));
@@ -69,6 +110,8 @@ impl HostRuntime {
             join: Some(join),
             server: Some(server_handle),
             config,
+            bind_ip,
+            ifaces,
         })
     }
 
@@ -114,19 +157,37 @@ impl HostRuntime {
     }
 
     pub fn status_json(&self) -> String {
+        let diagnostics = serde_json::json!({
+            "version": TAILY_VERSION,
+            "addr": self.addr.to_string(),
+            "bindIp": self.bind_ip.map(|ip| ip.to_string()),
+            "ifaces": &self.ifaces,
+        });
         match self.engine.lock() {
-            Ok(e) => serde_json::json!({
-                "ok": true,
-                "addr": self.addr.to_string(),
-                "sessions": e.session_count(),
-                "connected": e.connected_sessions(),
-                "rawFrames": e.raw_frames(),
-                "encodedFrames": e.encoded_frames(),
-                "codec": self.config.codec,
-                "auth": !self.config.token.is_empty(),
+            Ok(e) => {
+                let mut body = serde_json::json!({
+                    "ok": true,
+                    "addr": self.addr.to_string(),
+                    "sessions": e.session_count(),
+                    "connected": e.connected_sessions(),
+                    "rawFrames": e.raw_frames(),
+                    "encodedFrames": e.encoded_frames(),
+                    "codec": self.config.codec,
+                    "auth": !self.config.token.is_empty(),
+                });
+                if let (Some(obj), Some(diag)) = (body.as_object_mut(), diagnostics.as_object()) {
+                    for (k, v) in diag {
+                        obj.insert(k.clone(), v.clone());
+                    }
+                }
+                body.to_string()
+            }
+            Err(_) => serde_json::json!({
+                "ok": false,
+                "version": TAILY_VERSION,
+                "error": "engine poisoned"
             })
             .to_string(),
-            Err(_) => serde_json::json!({"ok": false, "error": "engine poisoned"}).to_string(),
         }
     }
 

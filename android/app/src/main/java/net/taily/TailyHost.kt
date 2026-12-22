@@ -25,7 +25,7 @@ object TailyHost {
 
     external fun nativeTakeKeyframeRequest(): Boolean
 
-    /** JSON status: {ok, addr, sessions, connected, rawFrames, encodedFrames, codec, auth}. */
+    /** JSON status: {ok, version, addr, bindIp, ifaces, sessions, connected, rawFrames, encodedFrames, codec, auth}. */
     external fun nativeStatus(): String
 
     /** Called from Rust for each decoded InputEvent (wire bytes per taily-core). */

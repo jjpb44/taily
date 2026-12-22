@@ -46,21 +46,34 @@ object HostControl {
         context.startService(Intent(context, HostService::class.java).setAction(HostService.ACTION_STOP))
     }
 
-    fun localIpv4(): String {
+    /**
+     * Non-loopback IPv4s from `NetworkInterface` (no Android permission needed).
+     * Non-link-local addresses first; empty list means enumeration failed or
+     * the device is loopback-only.
+     */
+    fun localIpv4s(): List<String> {
+        val siteLocal = ArrayList<String>()
+        val linkLocal = ArrayList<String>()
         try {
-            val ifaces = NetworkInterface.getNetworkInterfaces() ?: return "0.0.0.0"
+            val ifaces = NetworkInterface.getNetworkInterfaces() ?: return emptyList()
             for (iface in ifaces.toList()) {
-                if (!iface.isUp || iface.isLoopback) continue
-                for (addr in iface.inetAddresses.toList()) {
-                    if (addr is Inet4Address && !addr.isLoopbackAddress) {
-                        return addr.hostAddress ?: continue
+                try {
+                    if (!iface.isUp || iface.isLoopback) continue
+                    for (addr in iface.inetAddresses.toList()) {
+                        if (addr !is Inet4Address || addr.isLoopbackAddress) continue
+                        val host = addr.hostAddress ?: continue
+                        if (addr.isLinkLocalAddress) linkLocal.add(host) else siteLocal.add(host)
                     }
+                } catch (_: SocketException) {
                 }
             }
         } catch (_: SocketException) {
         }
-        return "0.0.0.0"
+        return if (siteLocal.isNotEmpty()) siteLocal else linkLocal
     }
+
+    /** Best non-loopback IPv4, or `"0.0.0.0"` when none was found. */
+    fun localIpv4(): String = localIpv4s().firstOrNull() ?: "0.0.0.0"
 
     fun accessibilityEnabled(context: Context): Boolean {
         val enabled = Settings.Secure.getString(

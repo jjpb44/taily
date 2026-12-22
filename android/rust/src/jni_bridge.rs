@@ -27,7 +27,7 @@ use jni::{JNIEnv, JavaVM};
 
 use taily_core::input::InputEvent;
 
-use crate::config::HostConfig;
+use crate::config::{HostConfig, TAILY_VERSION};
 use crate::engine::InputCallback;
 use crate::runtime::HostRuntime;
 
@@ -185,7 +185,12 @@ pub extern "system" fn Java_net_taily_TailyHost_nativeStatus<'a>(
         let cell = runtime_cell().lock().unwrap_or_else(|e| e.into_inner());
         match cell.as_ref() {
             Some(rt) => rt.status_json(),
-            None => serde_json::json!({"ok": false, "status": "stopped"}).to_string(),
+            None => serde_json::json!({
+                "ok": false,
+                "status": "stopped",
+                "version": TAILY_VERSION
+            })
+            .to_string(),
         }
     };
     match env.new_string(json) {
