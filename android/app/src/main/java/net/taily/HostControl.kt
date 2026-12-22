@@ -26,6 +26,7 @@ object HostControl {
             .put("port", port)
             .put("token", token)
             .put("codec", "h264") // H.264 default (widest interop); HEVC still configurable
+            .put("capturePipeline", "surface") // zero-copy VirtualDisplay → MediaCodec input surface ("cpu" = reference)
             .put("maxFps", 30)
             .put("maxBitrateMbps", 10)
             .put("audio", false)

@@ -1,0 +1,35 @@
+taily: session taily-6 established
+taily: request_video_keyframe: no negotiated video media
+taily: request_video_keyframe: no negotiated video media
+taily: request_video_keyframe: no negotiated video media
+taily: request_video_keyframe: no negotiated video media
+taily: request_video_keyframe: no negotiated video media
+taily: request_video_keyframe: no negotiated video media
+taily: request_video_keyframe: no negotiated video media
+taily: request_video_keyframe: no negotiated video media
+taily: request_video_keyframe: no negotiated video media
+taily: request_video_keyframe: no negotiated video media
+taily: request_video_keyframe: no negotiated video media
+taily: request_video_keyframe: no negotiated video media
+taily: request_video_keyframe: no negotiated video media
+taily: request_video_keyframe: no negotiated video media
+taily: request_video_keyframe: no negotiated video media
+taily: request_video_keyframe: no negotiated video media
+taily: request_video_keyframe: no negotiated video media
+taily: request_video_keyframe: no negotiated video media
+taily: request_video_keyframe: no negotiated video media
+taily: request_video_keyframe: no negotiated video media
+taily: request_video_keyframe: no negotiated video media
+taily: media sample 1 bytes=418 key=false head=[00, 00, 00, 01, 61, e0, 32, 00, 29, c9, cb, 6e, 04, 5f, cc, f9, 40, 5c, 1e, 20, 01, 00, 61, 3b]
+decode error: OpenH264 encountered an error. Native:16. Decoding State:0. User Message:None. Backtraces enabled.
+taily: requested keyframe
+taily: media sample 2 bytes=845 key=false head=[00, 00, 00, 01, 61, e0, 32, 20, 29, c0, fd, cb, bd, c0, ec, 60, ff, ff, 09, ef, 7b, dc, 29, de]
+decode error: OpenH264 encountered an error. Native:16. Decoding State:0. User Message:None. Backtraces enabled.
+taily: media sample 3 bytes=417 key=false head=[00, 00, 00, 01, 61, e0, 32, 40, 29, c9, cb, b0, 80, 99, b8, df, 60, 08, 14, b8, 01, c0, 6e, 6b]
+decode error: OpenH264 encountered an error. Native:16. Decoding State:0. User Message:None. Backtraces enabled.
+taily: media sample 4 bytes=31486 key=true head=[00, 00, 00, 01, 67, 42, c0, 29, 8d, 68, 14, 05, 1a, 42, 00, 00, 03, 00, 0f, 08, 84, 6a, 00, 00]
+/tmp/taily-view-0.ppm
+/tmp/taily-view-1.ppm
+/tmp/taily-view-2.ppm
+/tmp/taily-view-3.ppm
+/tmp/taily-view-4.ppm

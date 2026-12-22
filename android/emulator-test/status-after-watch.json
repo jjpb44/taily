@@ -1,0 +1,1 @@
+{"addr":"0.0.0.0:8080","auth":false,"bindIp":"10.0.2.15","codec":"h264","connected":1,"encodedFrames":136,"ifaces":["10.0.2.15","10.0.2.16"],"inputApplied":0,"inputEvents":0,"negotiatedCodec":"h264","ok":true,"rawFrames":0,"sessions":1,"status":"ok","uptimeMs":15910,"version":"0.1.1","videoFrames":41}

@@ -1,0 +1,5 @@
+android/emulator-test/taily-view-0.ppm: P6 320x640 bytes=614400 mean=236.14 nonblack=204800/204800 (100.0%)
+android/emulator-test/taily-view-1.ppm: P6 320x640 bytes=614400 mean=236.14 nonblack=204800/204800 (100.0%)
+android/emulator-test/taily-view-2.ppm: P6 320x640 bytes=614400 mean=236.14 nonblack=204800/204800 (100.0%)
+android/emulator-test/taily-view-3.ppm: P6 320x640 bytes=614400 mean=236.14 nonblack=204800/204800 (100.0%)
+android/emulator-test/taily-view-4.ppm: P6 320x640 bytes=614400 mean=236.14 nonblack=204800/204800 (100.0%)

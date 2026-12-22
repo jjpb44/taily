@@ -4,6 +4,7 @@
 //! with `InProcessSignaling` (see `tests/host_flow.rs`).
 
 use std::net::IpAddr;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -72,6 +73,20 @@ pub trait InputCallback: Send + Sync {
     fn on_input(&self, event: &InputEvent);
 }
 
+/// Input events handled by the Kotlin AccessibilityService
+/// (`TailyHost.nativeNoteInputApplied`), for `/api/status` E2E assertions.
+static INPUT_APPLIED: AtomicU64 = AtomicU64::new(0);
+
+/// Record that Kotlin's AccessibilityService handled one input event.
+pub fn note_input_applied() {
+    INPUT_APPLIED.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Count of input events handled by Kotlin's AccessibilityService.
+pub fn input_applied() -> u64 {
+    INPUT_APPLIED.load(Ordering::Relaxed)
+}
+
 struct SessionSlot {
     host: Host,
     rtp_ts: u64,
@@ -87,6 +102,8 @@ pub struct Engine {
     next_session_id: u64,
     raw_frames: u64,
     encoded_frames: u64,
+    video_frames: u64,
+    input_events: Arc<AtomicU64>,
     keyframe_requested: bool,
     negotiated_codec: Option<Codec>,
 }
@@ -111,6 +128,8 @@ impl Engine {
             next_session_id: 1,
             raw_frames: 0,
             encoded_frames: 0,
+            video_frames: 0,
+            input_events: Arc::new(AtomicU64::new(0)),
             keyframe_requested: false,
             negotiated_codec: None,
         }
@@ -145,7 +164,11 @@ impl Engine {
             TailySession::accept_as_host_on(&session_caps, offer_sdp, self.bind_ip)
                 .map_err(|e| e.to_string())?;
         let sink = self.sink.clone();
-        host.on_input_event(move |ev| sink.on_input(&ev));
+        let input_events = self.input_events.clone();
+        host.on_input_event(move |ev| {
+            input_events.fetch_add(1, Ordering::Relaxed);
+            sink.on_input(&ev);
+        });
         self.negotiated_codec = Some(negotiated);
         self.sessions.push(SessionSlot { host, rtp_ts: 0 });
         Ok(answer)
@@ -182,6 +205,7 @@ impl Engine {
                 written += 1;
             }
         }
+        self.video_frames = self.video_frames.wrapping_add(written as u64);
         Ok(written)
     }
 
@@ -252,6 +276,21 @@ impl Engine {
 
     pub fn encoded_frames(&self) -> u64 {
         self.encoded_frames
+    }
+
+    /// Encoded access units successfully written to at least one RTP session.
+    pub fn video_frames(&self) -> u64 {
+        self.video_frames
+    }
+
+    /// Input events received from controllers and delivered to Kotlin.
+    pub fn input_events(&self) -> u64 {
+        self.input_events.load(Ordering::Relaxed)
+    }
+
+    /// Input events handled by Kotlin's AccessibilityService (process-wide).
+    pub fn input_applied(&self) -> u64 {
+        input_applied()
     }
 
     pub fn session_count(&self) -> usize {

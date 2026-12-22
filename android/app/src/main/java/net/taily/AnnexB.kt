@@ -4,8 +4,18 @@ package net.taily
 object AnnexB {
     private val START_CODE = byteArrayOf(0, 0, 0, 1)
 
-    /** Converts a MediaCodec output access unit to Annex-B; falls back to prefixing a start code. */
+    /**
+     * Converts a MediaCodec output access unit to Annex-B. Accepts either
+     * 4-byte length-prefixed NALs (AVCC, some devices) or already Annex-B
+     * start-coded output (most encoders, including the emulator's c2 encoder).
+     */
     fun toAnnexB(data: ByteArray, offset: Int, length: Int): ByteArray {
+        if (length <= 0) return ByteArray(0)
+        if (hasStartCode(data, offset, length)) {
+            val out = ByteArray(length)
+            System.arraycopy(data, offset, out, 0, length)
+            return out
+        }
         val out = java.io.ByteArrayOutputStream(length + 32)
         var pos = offset
         val end = offset + length
@@ -26,6 +36,16 @@ object AnnexB {
             out.write(data, offset, length)
         }
         return out.toByteArray()
+    }
+
+    private fun hasStartCode(data: ByteArray, offset: Int, length: Int): Boolean {
+        if (length >= 4 && data[offset].toInt() == 0 && data[offset + 1].toInt() == 0 &&
+            data[offset + 2].toInt() == 0 && data[offset + 3].toInt() == 1
+        ) {
+            return true
+        }
+        return length >= 3 && data[offset].toInt() == 0 && data[offset + 1].toInt() == 0 &&
+            data[offset + 2].toInt() == 1
     }
 
     /** Ensures `data` (e.g. csd-0/csd-1) carries Annex-B start codes. */

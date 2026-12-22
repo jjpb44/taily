@@ -1,0 +1,4 @@
+--------- beginning of kernel
+12-22 18:07:53.009 25882 25882 D Taily   : detected localIps=[10.0.2.15, 10.0.2.16] localIp=10.0.2.15
+12-22 18:07:53.009 25882 25882 D Taily   : caps={"port":8080,"token":"","codec":"h264","capturePipeline":"surface","maxFps":30,"maxBitrateMbps":10,"audio":false,"localIp":"10.0.2.15","localIps":["10.0.2.15","10.0.2.16"]}
+12-22 18:07:53.010 25882 25882 D Taily   : nativeStart ok status={"addr":"0.0.0.0:8080","auth":false,"bindIp":"10.0.2.15","codec":"h264","connected":0,"encodedFrames":0,"ifaces":["10.0.2.15","10.0.2.16"],"inputApplied":0,"inputEvents":0,"ok":true,"rawFrames":0,"sessions":0,"version":"0.1.1","videoFrames":0}

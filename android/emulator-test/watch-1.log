@@ -1,0 +1,3 @@
+taily: session taily-1 established
+taily: session udp: str0m: DTLS error: timeout: handshake
+taily: no frames decoded

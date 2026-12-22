@@ -59,6 +59,7 @@ class AccessibilityInputService : AccessibilityService() {
     override fun onInterrupt() {}
 
     private fun handle(ev: InputEvent) {
+        runCatching { TailyHost.nativeNoteInputApplied() }
         when (ev) {
             is InputEvent.MouseMove -> {
                 lastX = ev.x.toFloat()

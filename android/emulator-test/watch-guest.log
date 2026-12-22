@@ -1,0 +1,3 @@
+taily: session taily-3 established
+taily-hostless: no frames decoded
+usage: taily-hostless <url> [--fps N] [--codec h264|h265]

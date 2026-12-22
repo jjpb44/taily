@@ -250,6 +250,12 @@ impl Inner {
             }
             Event::ChannelData(data) => self.dispatch_channel_data(data),
             Event::MediaData(d) => {
+                // On the controller (answerer of a remote offer) str0m does not
+                // emit MediaAdded, so learn the video mid from the first sample;
+                // without it request_video_keyframe() fails with NoVideoMedia.
+                if self.video_mid.is_none() {
+                    self.video_mid = Some(d.mid);
+                }
                 if let Some(cb) = self.media_cb.as_mut() {
                     cb(MediaSample {
                         mid: d.mid,

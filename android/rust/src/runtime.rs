@@ -57,16 +57,20 @@ impl HostRuntime {
                 let bind_s = bind_ip.map(|ip| ip.to_string());
                 let ifaces_s = ifaces.clone();
                 move || {
-                    let (sessions, connected, raw, encoded, negotiated) = match engine.lock() {
-                        Ok(e) => (
-                            e.session_count(),
-                            e.connected_sessions(),
-                            e.raw_frames(),
-                            e.encoded_frames(),
-                            e.negotiated_codec_name(),
-                        ),
-                        Err(_) => (0, 0, 0, 0, None),
-                    };
+                    let (sessions, connected, raw, encoded, video, input, applied, negotiated) =
+                        match engine.lock() {
+                            Ok(e) => (
+                                e.session_count(),
+                                e.connected_sessions(),
+                                e.raw_frames(),
+                                e.encoded_frames(),
+                                e.video_frames(),
+                                e.input_events(),
+                                e.input_applied(),
+                                e.negotiated_codec_name(),
+                            ),
+                            Err(_) => (0, 0, 0, 0, 0, 0, 0, None),
+                        };
                     let addr_s = addr_for_status.lock().map(|s| s.clone()).unwrap_or_default();
                     let mut body = serde_json::json!({
                         "version": TAILY_VERSION,
@@ -77,6 +81,9 @@ impl HostRuntime {
                         "connected": connected,
                         "rawFrames": raw,
                         "encodedFrames": encoded,
+                        "videoFrames": video,
+                        "inputEvents": input,
+                        "inputApplied": applied,
                         "codec": codec,
                         "auth": auth,
                     });
@@ -105,6 +112,10 @@ impl HostRuntime {
                 if let Ok(mut e) = eng.lock() {
                     e.pump(Duration::from_millis(2));
                 }
+                // Sleep outside the engine lock so `/api/status` (HTTP) and
+                // `nativeStatus`/`nativeTakeKeyframeRequest` (Kotlin) aren't
+                // starved by the driver holding the mutex across its UDP poll.
+                thread::sleep(Duration::from_millis(1));
             }
         });
 
@@ -177,6 +188,9 @@ impl HostRuntime {
                     "connected": e.connected_sessions(),
                     "rawFrames": e.raw_frames(),
                     "encodedFrames": e.encoded_frames(),
+                    "videoFrames": e.video_frames(),
+                    "inputEvents": e.input_events(),
+                    "inputApplied": e.input_applied(),
                     "codec": self.config.codec,
                     "auth": !self.config.token.is_empty(),
                 });

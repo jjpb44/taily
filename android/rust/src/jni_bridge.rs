@@ -21,7 +21,7 @@
 
 use std::sync::{Arc, Mutex, OnceLock};
 
-use jni::objects::{JByteArray, JByteBuffer, JClass, JObject, JString, JValue};
+use jni::objects::{GlobalRef, JByteArray, JByteBuffer, JClass, JObject, JString, JValue};
 use jni::sys::{jboolean, jint, JNI_FALSE, JNI_TRUE};
 use jni::{JNIEnv, JavaVM};
 
@@ -38,8 +38,13 @@ fn runtime_cell() -> &'static Mutex<Option<HostRuntime>> {
 }
 
 /// Delivers decoded input events to Kotlin `TailyHost.nativeOnInput(ByteArray)`.
+///
+/// Holds a global ref to `net/taily/TailyHost` captured from the Java thread in
+/// `nativeStart`: `FindClass` on a native-attached thread uses the bootstrap
+/// class loader and cannot see app classes.
 struct JniInputCallback {
     vm: JavaVM,
+    class: GlobalRef,
 }
 
 impl InputCallback for JniInputCallback {
@@ -50,19 +55,19 @@ impl InputCallback for JniInputCallback {
         let Ok(mut env) = self.vm.attach_current_thread() else {
             return;
         };
-        let Ok(class) = env.find_class("net/taily/TailyHost") else {
-            return;
-        };
         let Ok(arr) = env.byte_array_from_slice(&bytes) else {
             return;
         };
         let obj = JObject::from(arr);
         let _ = env.call_static_method(
-            &class,
+            &self.class,
             "nativeOnInput",
             "([B)V",
             &[JValue::Object(&obj)],
         );
+        if env.exception_check().unwrap_or(false) {
+            let _ = env.exception_clear();
+        }
     }
 }
 
@@ -84,7 +89,15 @@ pub extern "system" fn Java_net_taily_TailyHost_nativeStart(
         Ok(vm) => vm,
         Err(_) => return -3,
     };
-    let sink: Arc<dyn InputCallback> = Arc::new(JniInputCallback { vm });
+    let class = match env.find_class("net/taily/TailyHost") {
+        Ok(c) => c,
+        Err(_) => return -5,
+    };
+    let class = match env.new_global_ref(class) {
+        Ok(c) => c,
+        Err(_) => return -5,
+    };
+    let sink: Arc<dyn InputCallback> = Arc::new(JniInputCallback { vm, class });
 
     let mut cell = runtime_cell().lock().unwrap_or_else(|e| e.into_inner());
     if let Some(mut old) = cell.take() {
@@ -174,6 +187,16 @@ pub extern "system" fn Java_net_taily_TailyHost_nativeTakeKeyframeRequest(
         Some(rt) if rt.take_keyframe_request() => JNI_TRUE,
         _ => JNI_FALSE,
     }
+}
+
+/// Incremented by Kotlin's AccessibilityService after handling an input event
+/// (surfaced as `inputApplied` in `/api/status`).
+#[no_mangle]
+pub extern "system" fn Java_net_taily_TailyHost_nativeNoteInputApplied(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    crate::engine::note_input_applied();
 }
 
 #[no_mangle]

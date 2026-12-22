@@ -25,7 +25,10 @@ object TailyHost {
 
     external fun nativeTakeKeyframeRequest(): Boolean
 
-    /** JSON status: {ok, version, addr, bindIp, ifaces, sessions, connected, rawFrames, encodedFrames, codec, auth}. */
+    /** Count one input event handled by `AccessibilityInputService` (`inputApplied` in status). */
+    external fun nativeNoteInputApplied()
+
+    /** JSON status: {ok, version, addr, bindIp, ifaces, sessions, connected, rawFrames, encodedFrames, inputEvents, inputApplied, codec, auth}. */
     external fun nativeStatus(): String
 
     /** Called from Rust for each decoded InputEvent (wire bytes per taily-core). */

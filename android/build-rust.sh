@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
-# Build libtaily_android.so for Android arm64 (phones + TV boxes) and copy it
-# into the Gradle app's jniLibs. Requires the Rust target and the Android NDK.
+# Build libtaily_android.so for Android arm64 (phones + TV boxes, real devices)
+# and x86_64 (emulator), copying each into the Gradle app's jniLibs.
+# Requires the Rust targets and the Android NDK.
 #
-#   rustup target add aarch64-linux-android
+#   rustup target add aarch64-linux-android x86_64-linux-android
 #   ANDROID_NDK_HOME=/path/to/ndk/29.x ./android/build-rust.sh
 #
-# If ANDROID_NDK_HOME is unset, looks at ANDROID_HOME/ndk/* and
-# ANDROID_SDK_ROOT/ndk/*.
+# If ANDROID_NDK_HOME is unset, looks at ANDROID_HOME/ndk/*,
+# ANDROID_SDK_ROOT/ndk/* and ~/.local/share/android-ndk/*.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TARGET=aarch64-linux-android
+# target triple → jniLibs ABI directory
+TARGETS=(
+  "aarch64-linux-android:arm64-v8a"
+  "x86_64-linux-android:x86_64"
+)
 
 find_ndk() {
   if [[ -n "${ANDROID_NDK_HOME:-}" && -d "$ANDROID_NDK_HOME" ]]; then
@@ -40,9 +45,12 @@ fi
 export PATH="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
 
 cd "$ROOT"
-cargo build --release -p taily-android --target "$TARGET"
-
-OUT="$ROOT/android/app/src/main/jniLibs/arm64-v8a"
-mkdir -p "$OUT"
-cp "$ROOT/target/$TARGET/release/libtaily_android.so" "$OUT/"
-echo "built $OUT/libtaily_android.so"
+for entry in "${TARGETS[@]}"; do
+  TARGET="${entry%%:*}"
+  ABI="${entry##*:}"
+  cargo build --release -p taily-android --target "$TARGET"
+  OUT="$ROOT/android/app/src/main/jniLibs/$ABI"
+  mkdir -p "$OUT"
+  cp "$ROOT/target/$TARGET/release/libtaily_android.so" "$OUT/"
+  echo "built $OUT/libtaily_android.so"
+done
